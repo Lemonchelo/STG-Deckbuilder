@@ -301,17 +301,6 @@ export function canAddCardToDeck(cardId, target = 'main') {
     };
   }
 
-  const sizeLimit = target === 'side' ? state.maxSideDeckSize : state.maxDeckSize;
-  const totalCount = getDeckTotalCount(target);
-  if (totalCount >= sizeLimit) {
-    return {
-      allowed: false,
-      reason: target === 'side'
-        ? `El Side Deck ya tiene ${sizeLimit} cartas (tamaño máximo).`
-        : `El mazo principal ya tiene ${sizeLimit} cartas (tamaño máximo).`
-    };
-  }
-
   const combinedCount = getCombinedCardCount(cardId);
   const maxAllowed = getMaxAllowedCopies(cardId);
   const isSello = card.type === 'Sello' || card.isSello || !card.rarity;
@@ -392,18 +381,6 @@ export function moveCardBetweenDecks(cardId, fromTarget) {
   }
 
   const toArr = deckArrayFor(toTarget);
-  const toSizeLimit = toTarget === 'side' ? state.maxSideDeckSize : state.maxDeckSize;
-  const toCurrentTotal = getDeckTotalCount(toTarget);
-
-  if (toCurrentTotal + 1 > toSizeLimit) {
-    return {
-      success: false,
-      reason: toTarget === 'side'
-        ? `El Side Deck ya tiene ${toSizeLimit} cartas (tamaño máximo).`
-        : `El Mazo Principal ya tiene ${toSizeLimit} cartas (tamaño máximo).`
-    };
-  }
-
   if (fromArr[fromIndex].count <= 1) {
     fromArr.splice(fromIndex, 1);
   } else {

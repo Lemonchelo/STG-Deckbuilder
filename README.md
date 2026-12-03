@@ -157,13 +157,13 @@ Hay varias formas de agregar y quitar cartas:
 | Renombrar el mazo | Clic en el nombre de la barra superior (hasta 32 caracteres) |
 | Vaciar el mazo | **🗑️ Limpiar** (pide confirmación) |
 
-Cada carta del mazo muestra una insignia **x N** con la cantidad de copias, y en la biblioteca una insignia **N/máx** indica cuántas copias llevás sobre el máximo de su rareza (para Sellos muestra solo **xN**).
+Cada copia de las cartas comunes, raras, épicas y legendarias aparece como una carta independiente. Los Sellos se muestran una sola vez por tipo, con una insignia **xN** que indica la cantidad de copias. En la biblioteca, la insignia **N/máx** indica cuántas copias llevás sobre el máximo de su rareza.
 
 Si intentás agregar una carta que rompe una regla (límite de rareza alcanzado, mazo lleno, token), aparece un aviso explicando el motivo.
 
 ### Tamaño de las cartas y ventana
 
-El Mazo Principal, el Side Deck y el Mazo Extra se muestran **siempre completos y a la vez**, sin scroll. Al agregar o quitar cartas, o al cambiar el tamaño de la ventana, el tamaño de las cartas se recalcula para que quepan todas: con pocas cartas son más grandes (hasta 150 px de ancho) y con muchas se achican. Los tokens se muestran un 25 % más chicos que el resto. Para que los controles sigan siendo usables, el botón 🔍 Inspeccionar solo aparece en cartas grandes; en las chicas alcanza con hacer clic sobre la carta.
+El Mazo Principal, el Side Deck y el Mazo Extra se muestran **siempre completos y a la vez**. El tamaño de las cartas se calcula tomando como referencia la capacidad de cada sección (40 para Main y 15 para Side), por lo que no cambia al agregar o quitar cartas. Los tokens se muestran un 25 % más chicos que el resto. Para que los controles sigan siendo usables, el botón 🔍 Inspeccionar solo aparece en cartas grandes; en las chicas alcanza con hacer clic sobre la carta.
 
 Si la ventana es tan chica que las cartas quedarían por debajo de 44 px de ancho (por ejemplo, un mazo completo en 1024×600), el panel pasa a tener scroll vertical como último recurso.
 
@@ -195,8 +195,6 @@ Los filtros se combinan entre sí.
 En la parte superior del área del mazo:
 
 - **Curva de maná & Sellos:** gráfico de barras con la cantidad de cartas por coste (0 a 7+) y una columna aparte de Sellos (💎S). Muestra el **coste medio** de las cartas (sin contar Sellos). Hacer **clic en una barra** filtra la biblioteca por ese coste máximo; clic en 💎S filtra por Sellos.
-- **Composición del mazo:** cantidad de cartas por tipo (Criaturas, H. Rápido, H. Lento, Estructuras, Artefactos, Sellos, Terrenos).
-- **Distribución planetaria:** cuántas cartas tenés de cada planeta.
 
 ---
 
@@ -225,37 +223,12 @@ Se abre con clic sobre una carta de la biblioteca o del mazo, o con **🔍 Inspe
 
 ---
 
-## Pool base y actualizaciones
+## Pool base
 
-El botón **🔄 Buscar Actualizaciones** (barra superior) carga la pool base del juego directamente desde la carpeta `cartas/SET-N` del proyecto, sin tener que importar las imágenes a mano. Es independiente de **📁 Importar Cartas**, que sigue siendo el camino para tus propias cartas personalizadas.
-
-### Primer uso
-
-1. Hacé clic en **🔄 Buscar Actualizaciones**.
-2. El navegador te pide elegir una carpeta: seleccioná la carpeta `cartas` del proyecto (la que contiene `SET-1`, `SET-2`, etc.).
-3. La app recorre todas las subcarpetas, interpreta cada imagen con el mismo formato de nombre de archivo que **Importar Cartas** (ver [Formato de nombre de archivo](#formato-de-nombre-de-archivo)), y si existe `catalogo-original.json` en la raíz de esa carpeta, lo usa para completar la descripción y el texto de ambientación de las cartas que coincidan — nunca para cambiar su tipo, rareza, planeta o estadísticas, que siempre salen del nombre del archivo.
-4. Las cartas quedan guardadas en el navegador (en IndexedDB, aparte de tus cartas personalizadas). **No hace falta repetir este paso en cada apertura**: la próxima vez que abras la app, la pool base ya está ahí.
-
-### Agregar un set nuevo (flujo automático)
-
-Para incorporar cartas a la versión publicada, creá una carpeta `cartas/SET-N` (por ejemplo, `SET-8`) y colocá las imágenes directamente dentro. No hace falta editar `pool-manifest.json` ni ejecutar comandos manualmente.
-
-Al subir los cambios a la rama `main`, GitHub Actions ejecuta `tests/generate-pool-manifest.cjs`, detecta las imágenes de todas las carpetas `SET-N` y genera el manifest antes de publicar GitHub Pages. También informa nombres de archivo que podrían impedir interpretar correctamente una carta; esas imágenes se incluyen igualmente, pero conviene corregir los avisos.
-
-El workflow se puede ejecutar manualmente desde **GitHub → Actions → Build and deploy GitHub Pages → Run workflow**. Para usar este despliegue automático, en **Settings → Pages → Build and deployment** seleccioná **GitHub Actions** como source.
-
-En desarrollo local, si querés probar las cartas desde un servidor HTTP antes de subirlas, ejecutá `node tests/generate-pool-manifest.cjs` desde la raíz del proyecto.
-
-### Buscar cartas nuevas desde la app
-
-El botón **🔄 Buscar Actualizaciones** sigue disponible para escanear una carpeta `cartas` local desde Chrome o Edge. Agrega solo las imágenes que todavía no estaban en la pool (compara por su ruta relativa, por ejemplo `SET-7/Carta_Criatura_Rara_Marte_2_2_2.webp`).
+En GitHub Pages o al ejecutar el proyecto mediante un servidor local, la pool base se carga automáticamente desde el manifiesto de `cartas/`. Para cargar cartas propias o usar el proyecto abierto directamente como archivo (`file://`), utilizá **📁 Importar Cartas** y seleccioná la carpeta o las imágenes deseadas.
 
 Cada carta de la pool tiene un identificador que sale de su ruta de archivo, no al azar: la misma imagen conserva siempre el mismo identificador entre reinicios y actualizaciones, así que un mazo que ya armaste no se rompe cuando aparece un set nuevo.
 
-### Limitaciones
-
-- Esta función usa una API del navegador (`showDirectoryPicker`) disponible en **Chrome y Edge**, no en Firefox ni Safari. En esos navegadores, el botón avisa que no está disponible. La pool base igualmente se carga desde el manifest cuando la app está publicada y se abre por HTTP(S); la selección manual mediante **Importar Cartas** sigue disponible para cartas propias.
-- El navegador puede volver a pedir el permiso de la carpeta en algún momento (por ejemplo, si lo revocaste desde su configuración). En ese caso, el próximo clic en el botón simplemente vuelve a pedir la carpeta.
 - Las cartas de la pool base no se pueden borrar con **Borrar Cartas Personalizadas** (ese botón es solo para tus imágenes importadas a mano). Por ahora, quitarlas requiere borrar los datos del sitio en el navegador.
 
 ---

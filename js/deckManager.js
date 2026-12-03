@@ -5,8 +5,8 @@
  */
 
 import { state, removeCardFromDeck, getDeckTotalCount, setDeckName, getActiveExtraDeckTokens } from './state.js';
-import { getCardById, ELEMENTS, renderElementIcon } from './cardsData.js';
-import { createCardElement, openCardInspector } from './cardInspector.js';
+import { CARDS_DATA, getCardById, ELEMENTS, renderElementIcon } from './cardsData.js';
+import { createCardElement, openCardInspector, refreshCardInspector } from './cardInspector.js';
 import { renderManaCurve } from './manaCurve.js';
 import { playCardRemove, playCardRemoveSfx } from './sound.js';
 
@@ -147,6 +147,9 @@ export function renderDeck() {
   // 6. Update Mana Curve Chart
   renderManaCurve();
 
+  // Keep the selected card's copy counters/actions synchronized with deck changes.
+  refreshCardInspector();
+
   // 7. Resize the cards so every deck stays visible without scrolling
   fitDeckLayout();
 }
@@ -164,13 +167,12 @@ function renderDeckGrid(gridEl, deckArr, emptyStateEl) {
       const card = getCardById(item.cardId);
       if (!card) return;
 
-      const cardElem = createCardElement(card, {
-        isDeckItem: true,
-        deckCount: item.count,
-        draggable: true
-      });
-      cardElem.dataset.deckIndex = index;
-      gridEl.appendChild(cardElem);
+      for (let copy = 0; copy < item.count; copy++) {
+        const cardElem = createCardElement(card, { isDeckItem: true, draggable: true });
+        cardElem.dataset.deckIndex = index;
+        cardElem.dataset.copyIndex = copy;
+        gridEl.appendChild(cardElem);
+      }
     });
   }
 }
@@ -223,7 +225,7 @@ function fitDeckLayout() {
     return {
       grid,
       scale: deck.scale,
-      count: grid.children.length,
+      count: deck.gridId === 'deck-grid' ? state.maxDeckSize : (deck.gridId === 'side-deck-grid' ? state.maxSideDeckSize : Math.max(1, CARDS_DATA.filter(card => card.type === 'Token' || card.isToken).length)),
       width: grid.clientWidth,
       // Everything in the section that is not the card grid (title, padding, borders)
       overhead: section.offsetHeight - grid.offsetHeight

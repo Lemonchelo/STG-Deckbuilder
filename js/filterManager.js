@@ -4,7 +4,7 @@
  */
 
 import { CARDS_DATA } from './cardsData.js';
-import { state, setCardScale, setFilter, resetFilters, addCardToDeck, canAddCardToDeck, getCombinedCardCount, getMaxAllowedCopies, isCardBanlisted, getDeckTotalCount } from './state.js';
+import { state, setCardScale, setFilter, resetFilters, addCardToDeck, canAddCardToDeck, getCombinedCardCount, getMaxAllowedCopies, isCardBanlisted } from './state.js';
 import { createCardElement, openCardInspector } from './cardInspector.js';
 import { playClick, playCardAddSfx } from './sound.js';
 import { showToast } from './app.js';
@@ -148,8 +148,8 @@ export function initFilters() {
       const cardId = cardWrapper.dataset.cardId;
       if (!cardId) return;
 
-      // If the Main Deck is already full, a right-click adds the card to the Side Deck instead
-      const target = getDeckTotalCount('main') >= state.maxDeckSize ? 'side' : 'main';
+      // Right-click on the collection adds to Main, even when it is over 40 cards.
+      const target = 'main';
 
       const check = canAddCardToDeck(cardId, target);
       if (check.allowed) {

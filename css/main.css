@@ -194,7 +194,7 @@ html, body {
 
 .main-workspace {
   display: grid;
-  grid-template-columns: 1fr 490px;
+  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) 490px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -473,4 +473,12 @@ html, body {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+
+@media (max-width: 1250px) {
+  .main-workspace { grid-template-columns: minmax(190px, 230px) minmax(0, 1fr) 390px; }
+}
+@media (max-width: 950px) {
+  .main-workspace { grid-template-columns: minmax(170px, 205px) minmax(0, 1fr) 330px; }
 }

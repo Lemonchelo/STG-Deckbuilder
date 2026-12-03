@@ -165,3 +165,7 @@ body { letter-spacing: normal; }
   .modal-backdrop { padding: 10px; }
   .modal-dialog { max-height: 92dvh; }
 }
+
+@media (max-width: 760px) {
+  .card-inspector-panel { height: auto; min-height: 420px; flex: none; border-right: 0; border-bottom: 1px solid var(--border-soft); }
+}
