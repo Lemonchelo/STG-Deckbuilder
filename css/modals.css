@@ -968,7 +968,7 @@
 .inspector-panel-heading { flex: 0 0 auto; color: var(--cyan); font: 700 12px var(--font-hud); text-transform: uppercase; letter-spacing: 2px; text-align: center; padding-bottom: 10px; border-bottom: 1px solid var(--border-dim); }
 .card-inspector-panel .inspector-content { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 2px 0 8px; }
 .card-inspector-panel .inspector-card-col { width: 100%; }
-.card-inspector-panel .inspector-card-col .tcg-card-wrapper { width: min(100%, 230px); }
+.card-inspector-panel .inspector-card-col .tcg-card-wrapper { width: min(100%, 300px); }
 .card-inspector-panel .inspector-card-col .tcg-card { width: 100%; box-shadow: 0 0 24px var(--element-glow, var(--cyan-glow-sm)), 0 10px 26px rgba(0,0,0,.7); }
 .card-inspector-panel .inspector-details-col { width: 100%; gap: 9px; }
 .card-inspector-panel .inspector-name { font-size: 14px; line-height: 1.25; letter-spacing: 1px; text-align: center; overflow-wrap: anywhere; }

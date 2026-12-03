@@ -373,7 +373,7 @@
 /* ── Deck Cards Grid ─────────────────────────────────────────────────────── */
 .deck-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, var(--fit-card-w, 130px));
+  grid-template-columns: repeat(11, var(--fit-card-w, 130px));
   justify-content: start;
   gap: var(--fit-gap, 12px);
   width: 100%;
@@ -535,3 +535,6 @@
 }
 
 .deck-sort-btn { white-space: nowrap; }
+
+/* Side: sin tope de 10 por fila; las cartas (más chicas que en el principal) fluyen en las columnas que quepan. */
+#side-deck-grid { grid-template-columns: repeat(auto-fill, var(--fit-card-w, 100px)); }

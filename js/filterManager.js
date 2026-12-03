@@ -74,6 +74,15 @@ export function initFilters() {
     });
   });
 
+  // SET filter
+  const setSelect = document.getElementById('set-filter');
+  if (setSelect) {
+    setSelect.addEventListener('change', (e) => {
+      playClick();
+      setFilter('set', e.target.value);
+    });
+  }
+
   // 5. Rarity Filter Select
   const raritySelect = document.getElementById('rarity-filter');
   if (raritySelect) {
@@ -115,6 +124,7 @@ export function initFilters() {
     if (searchInput) searchInput.value = '';
     if (clearSearchBtn) clearSearchBtn.style.display = 'none';
     if (raritySelect) raritySelect.value = 'all';
+    if (setSelect) setSelect.value = 'all';
     if (manaSlider) {
       manaSlider.value = 10;
       if (manaSliderVal) manaSliderVal.textContent = 'Todos (10+)';
@@ -181,7 +191,7 @@ const RARITY_WEIGHT = {
 };
 
 function getFilteredSortedCards() {
-  const { search, element, type, rarity, maxMana, sort } = state.filters;
+  const { search, element, type, rarity, set, maxMana, sort } = state.filters;
 
   // Filter Cards (Exclude Token cards from main library grid unless explicitly filtered by type)
   let filtered = CARDS_DATA.filter(card => {
@@ -198,6 +208,10 @@ function getFilteredSortedCards() {
       const matchFlavor = card.flavor && card.flavor.toLowerCase().includes(query);
       if (!matchName && !matchDesc && !matchFlavor) return false;
     }
+
+    // SET Filter (derived from the source path, e.g. SET-7/file.webp)
+    const cardSet = card.source ? card.source.split('/')[0] : 'Personalizadas';
+    if (set && set !== 'all' && cardSet !== set) return false;
 
     // Element Filter
     if (element !== 'all' && card.element !== element) {
@@ -268,6 +282,16 @@ export function renderLibrary() {
   const totalCountElem = document.getElementById('total-card-count');
 
   if (!libraryGrid) return;
+
+  const setSelect = document.getElementById('set-filter');
+  if (setSelect) {
+    const selectedSet = state.filters.set || 'all';
+    const sets = [...new Set(CARDS_DATA.map(card => card.source ? card.source.split('/')[0] : 'Personalizadas'))]
+      .filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+    const options = ['<option value="all">Todos los SET</option>', ...sets.map(setName => `<option value="${setName}">${setName}</option>`)];
+    setSelect.innerHTML = options.join('');
+    setSelect.value = sets.includes(selectedSet) ? selectedSet : 'all';
+  }
 
   const filtered = getFilteredSortedCards();
 

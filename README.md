@@ -43,7 +43,7 @@ Deckbuilder personalizado para el TCG Argentino "Rise of Gods"
 | Facciones | Marte, Neptuno, Júpiter, Tierra, Saturno, Mercurio, Plutón, más **Arcano** (neutral) |
 | Tipos de carta | Criatura, Hechizo Rápido, Hechizo Lento, Estructura, Artefacto, Sello, Terreno (y Token) |
 
-El indicador de la barra superior muestra el estado del mazo: **Incompleto** (menos de 40), **Listo (40/40)** o **Exceso** (más de 40).
+El indicador de la barra superior muestra el estado del mazo: **Incompleto** (menos de 40), **Listo (40/40)** o **Exceso** (más de 40). El principal admite hasta 11 cartas de exceso (51 en total) y el side hasta 3 (18 en total); más allá no se puede agregar. Arrastrar una carta del mazo a la colección quita una sola copia. **Ordenar** deja los Sellos al final, agrupados por facción.
 
 ---
 

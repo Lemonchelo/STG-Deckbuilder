@@ -26,12 +26,15 @@ export const state = {
   sideDeck: [], // Array of { cardId: string, count: number } — Side Deck (shares copy limits with Main Deck)
   maxDeckSize: 40,
   maxSideDeckSize: 15,
+  maxDeckOverflow: 11,     // cartas permitidas por encima de 40 en el principal (hasta 51)
+  maxSideDeckOverflow: 3,  // cartas permitidas por encima de 15 en el side (hasta 18)
   banlist: {}, // { [cardId]: customCopyLimit } — persists independently of the active deck
   filters: {
     search: '',
     element: 'all',
     type: 'all',
     rarity: 'all',
+    set: 'all',
     maxMana: 10,
     sort: 'cost-asc',
     cardScale: 1.0
@@ -164,6 +167,13 @@ function preloadStarterDeck() {
 // Deck Query Helpers
 export function getDeckTotalCount(target = 'main') {
   return deckArrayFor(target).reduce((sum, item) => sum + item.count, 0);
+}
+
+/** Tope duro de cartas: tamaño del mazo + exceso permitido. Pasado el tamaño base el mazo queda en "Exceso" pero editable. */
+export function getDeckHardLimit(target = 'main') {
+  return target === 'side'
+    ? state.maxSideDeckSize + state.maxSideDeckOverflow
+    : state.maxDeckSize + state.maxDeckOverflow;
 }
 
 export function getCardCountInDeck(cardId, target = 'main') {
@@ -301,6 +311,14 @@ export function canAddCardToDeck(cardId, target = 'main') {
     };
   }
 
+  const hardLimit = getDeckHardLimit(target);
+  if (getDeckTotalCount(target) >= hardLimit) {
+    return {
+      allowed: false,
+      reason: `${target === 'side' ? 'El Side Deck' : 'El Mazo Principal'} ya alcanzó el máximo de ${hardLimit} cartas (${target === 'side' ? state.maxSideDeckSize : state.maxDeckSize} + ${target === 'side' ? state.maxSideDeckOverflow : state.maxDeckOverflow} de exceso).`
+    };
+  }
+
   const combinedCount = getCombinedCardCount(cardId);
   const maxAllowed = getMaxAllowedCopies(cardId);
   const isSello = card.type === 'Sello' || card.isSello || !card.rarity;
@@ -381,6 +399,9 @@ export function moveCardBetweenDecks(cardId, fromTarget) {
   }
 
   const toArr = deckArrayFor(toTarget);
+  if (getDeckTotalCount(toTarget) >= getDeckHardLimit(toTarget)) {
+    return { success: false, reason: `${toTarget === 'side' ? 'El Side Deck' : 'El Mazo Principal'} ya alcanzó el máximo de ${getDeckHardLimit(toTarget)} cartas.` };
+  }
   if (fromArr[fromIndex].count <= 1) {
     fromArr.splice(fromIndex, 1);
   } else {
@@ -396,6 +417,11 @@ export function moveCardBetweenDecks(cardId, fromTarget) {
 
   notifyDeckChanged();
   return { success: true, moved: 1, to: toTarget };
+}
+
+/** Persiste y notifica un reordenamiento hecho directamente sobre state.deck / state.sideDeck. */
+export function commitDeckOrder() {
+  notifyDeckChanged();
 }
 
 export function reorderDeck(fromIndex, toIndex, target = 'main') {
@@ -462,6 +488,7 @@ export function resetFilters() {
   state.filters.element = 'all';
   state.filters.type = 'all';
   state.filters.rarity = 'all';
+  state.filters.set = 'all';
   state.filters.maxMana = 10;
   state.filters.sort = 'cost-asc';
   notifyFiltersChanged();
@@ -757,8 +784,8 @@ export function importDeckFromJSON(jsonString) {
 
     const mainTotal = [...mainCounts.values()].reduce((a, b) => a + b, 0);
     const sideTotal = [...sideCounts.values()].reduce((a, b) => a + b, 0);
-    if (mainTotal > state.maxDeckSize) throw new Error(`El mazo principal no puede superar las ${state.maxDeckSize} cartas.`);
-    if (sideTotal > state.maxSideDeckSize) throw new Error(`El side deck no puede superar las ${state.maxSideDeckSize} cartas.`);
+    if (mainTotal > getDeckHardLimit('main')) throw new Error(`El mazo principal no puede superar las ${getDeckHardLimit('main')} cartas.`);
+    if (sideTotal > getDeckHardLimit('side')) throw new Error(`El side deck no puede superar las ${getDeckHardLimit('side')} cartas.`);
     if (data.deckName !== undefined && typeof data.deckName !== 'string') throw new Error('Nombre de mazo inválido.');
 
     state.deck = [...mainCounts].map(([cardId, count]) => ({ cardId, count }));

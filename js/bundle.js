@@ -246,7 +246,7 @@ function escapeHtml(value) {
 
   const ELEMENT_MAP = {
     marte: 'marte', mars: 'marte', fuego: 'marte', rojo: 'marte', red: 'marte',
-    neptuno: 'neptuno', neptune: 'neptuno', agua: 'neptuno', azul: 'neptuno', blue: 'neptuno', water: 'neptuno',
+    neptuno: 'neptuno', nepturno: 'neptuno', neptune: 'neptuno', agua: 'neptuno', azul: 'neptuno', blue: 'neptuno', water: 'neptuno',
     jupiter: 'jupiter', júpiter: 'jupiter', oro: 'jupiter', dorado: 'jupiter', gold: 'jupiter', ambar: 'jupiter',
     tierra: 'tierra', earth: 'tierra', terra: 'tierra', verde: 'tierra', green: 'tierra', naturaleza: 'tierra',
     saturno: 'saturno', saturn: 'saturno', morado: 'saturno', violeta: 'saturno', purple: 'saturno',
@@ -417,12 +417,15 @@ function escapeHtml(value) {
     sideDeck: [], // Side Deck (shares copy limits with Main Deck)
     maxDeckSize: 40,
     maxSideDeckSize: 15,
+    maxDeckOverflow: 11,     // cartas permitidas por encima de 40 en el principal (hasta 51)
+    maxSideDeckOverflow: 3,  // cartas permitidas por encima de 15 en el side (hasta 18)
     banlist: {}, // { [cardId]: customCopyLimit } — persists independently of the active deck
     filters: {
       search: '',
       element: 'all',
       type: 'all',
       rarity: 'all',
+      set: 'all',
       maxMana: 10,
       sort: 'cost-asc',
       cardScale: 1.0
@@ -552,6 +555,13 @@ function escapeHtml(value) {
     return deckArrayFor(target).reduce((sum, item) => sum + item.count, 0);
   }
 
+  /** Tope duro de cartas: tamaño del mazo + exceso permitido. Pasado el tamaño base el mazo queda en "Exceso" pero editable. */
+  function getDeckHardLimit(target = 'main') {
+    return target === 'side'
+      ? state.maxSideDeckSize + state.maxSideDeckOverflow
+      : state.maxDeckSize + state.maxDeckOverflow;
+  }
+
   function getCardCountInDeck(cardId, target = 'main') {
     const found = deckArrayFor(target).find(item => item.cardId === cardId);
     return found ? found.count : 0;
@@ -665,6 +675,14 @@ function escapeHtml(value) {
       };
     }
 
+    const hardLimit = getDeckHardLimit(target);
+    if (getDeckTotalCount(target) >= hardLimit) {
+      return {
+        allowed: false,
+        reason: `${target === 'side' ? 'El Side Deck' : 'El Mazo Principal'} ya alcanzó el máximo de ${hardLimit} cartas (${target === 'side' ? state.maxSideDeckSize : state.maxDeckSize} + ${target === 'side' ? state.maxSideDeckOverflow : state.maxDeckOverflow} de exceso).`
+      };
+    }
+
     const combinedCount = getCombinedCardCount(cardId);
     const maxAllowed = getMaxAllowedCopies(cardId);
     const isSello = card.type === 'Sello' || card.isSello || !card.rarity;
@@ -742,6 +760,9 @@ function escapeHtml(value) {
     }
 
     const toArr = deckArrayFor(toTarget);
+    if (getDeckTotalCount(toTarget) >= getDeckHardLimit(toTarget)) {
+      return { success: false, reason: `${toTarget === 'side' ? 'El Side Deck' : 'El Mazo Principal'} ya alcanzó el máximo de ${getDeckHardLimit(toTarget)} cartas.` };
+    }
     if (fromArr[fromIndex].count <= 1) {
       fromArr.splice(fromIndex, 1);
     } else {
@@ -812,6 +833,7 @@ function escapeHtml(value) {
     state.filters.element = 'all';
     state.filters.type = 'all';
     state.filters.rarity = 'all';
+    state.filters.set = 'all';
     state.filters.maxMana = 10;
     state.filters.sort = 'cost-asc';
     notifyFiltersChanged();
@@ -1105,8 +1127,8 @@ function escapeHtml(value) {
 
       const mainTotal = [...mainCounts.values()].reduce((a,b) => a+b, 0);
       const sideTotal = [...sideCounts.values()].reduce((a,b) => a+b, 0);
-      if (mainTotal > state.maxDeckSize) throw new Error(`El mazo principal no puede superar las ${state.maxDeckSize} cartas.`);
-      if (sideTotal > state.maxSideDeckSize) throw new Error(`El side deck no puede superar las ${state.maxSideDeckSize} cartas.`);
+      if (mainTotal > getDeckHardLimit('main')) throw new Error(`El mazo principal no puede superar las ${getDeckHardLimit('main')} cartas.`);
+      if (sideTotal > getDeckHardLimit('side')) throw new Error(`El side deck no puede superar las ${getDeckHardLimit('side')} cartas.`);
       if (data.deckName !== undefined && typeof data.deckName !== 'string') throw new Error('Nombre de mazo inválido.');
       state.deck = [...mainCounts].map(([cardId,count]) => ({cardId,count}));
       state.sideDeck = [...sideCounts].map(([cardId,count]) => ({cardId,count}));
@@ -1832,6 +1854,19 @@ function escapeHtml(value) {
       const cardA = getCardById(a.cardId);
       const cardB = getCardById(b.cardId);
       if (!cardA || !cardB) return cardA ? -1 : (cardB ? 1 : 0);
+      // Los Sellos ignoran la agrupación por facción de las demás cartas: van al final, agrupados entre sí
+      const selloA = cardA.type === 'Sello' || !!cardA.isSello;
+      const selloB = cardB.type === 'Sello' || !!cardB.isSello;
+      if (selloA !== selloB) return selloA ? 1 : -1;
+      if (selloA) {
+        const selloFaction = String(cardA.element || 'neutral').localeCompare(String(cardB.element || 'neutral'), 'es', { sensitivity: 'base' });
+        if (selloFaction !== 0) return selloFaction;
+        return String(cardA.name || '').localeCompare(String(cardB.name || ''), 'es', { sensitivity: 'base' });
+      }
+      const factionA = String(cardA.element || 'neutral');
+      const factionB = String(cardB.element || 'neutral');
+      const factionCompare = factionA.localeCompare(factionB, 'es', { sensitivity: 'base' });
+      if (factionCompare !== 0) return factionCompare;
       const rarityA = Object.prototype.hasOwnProperty.call(rarityOrder, cardA.rarity) ? rarityOrder[cardA.rarity] : 4;
       const rarityB = Object.prototype.hasOwnProperty.call(rarityOrder, cardB.rarity) ? rarityOrder[cardB.rarity] : 4;
       if (rarityA !== rarityB) return rarityA - rarityB;
@@ -1933,6 +1968,8 @@ function escapeHtml(value) {
   // size is recomputed from the free space and the number of cards in each deck.
   const FIT_CARD_ASPECT = 1.4;   // card height / width (5:7 cards)
   const FIT_MAX_CARD_W = 150;
+  const FIT_MAIN_COLUMNS = 11;     // cartas por fila del Mazo Principal
+  const FIT_MAIN_MAX_CARD_W = 220; // tope del Mazo Principal (Side/Extra no lo usan)
   const FIT_MIN_CARD_W = 44;     // below this size the area scrolls as a last resort
   const FIT_EXTRA_SCALE = 0.75;  // tokens are automatic and shown smaller than Main/Side cards
 
@@ -1974,7 +2011,7 @@ function escapeHtml(value) {
     const neededHeight = (w) => decks.reduce((total, deck) => {
       const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(w * deck.scale));
       const gap = fitGapFor(cardW);
-      const columns = Math.max(1, Math.floor((deck.width + gap) / (cardW + gap)));
+      const columns = Math.min(10, Math.max(1, Math.floor((deck.width + gap) / (cardW + gap))));
       const rows = Math.max(1, Math.ceil(deck.count / columns)); // an empty deck keeps one row as drop target
       return total + deck.overhead + rows * Math.ceil(cardW * FIT_CARD_ASPECT) + (rows - 1) * gap;
     }, 0);
@@ -1992,8 +2029,34 @@ function escapeHtml(value) {
       }
     }
 
+    // Side y Extra conservan el tamaño calculado arriba (`best`) y fluyen en las columnas que quepan.
+    // El Mazo Principal (10 por fila) aprovecha todo el alto restante para crecer.
+    const sideExtra = decks.filter(deck => deck.grid.id !== 'deck-grid');
+    const mainDeck = decks.find(deck => deck.grid.id === 'deck-grid');
+    const fixedCardW = (deck) => Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(best * deck.scale));
+    const flowHeight = (deck) => {
+      const cardW = fixedCardW(deck);
+      const gap = fitGapFor(cardW);
+      const columns = Math.max(1, Math.floor((deck.width + gap) / (cardW + gap)));
+      const rows = Math.max(1, Math.ceil(deck.count / columns));
+      return deck.overhead + rows * Math.ceil(cardW * FIT_CARD_ASPECT) + (rows - 1) * gap;
+    };
+    let mainW = best;
+    if (mainDeck) {
+      const mainBudget = budget - sideExtra.reduce((total, deck) => total + flowHeight(deck), 0);
+      const rows = Math.max(1, Math.ceil(mainDeck.count / FIT_MAIN_COLUMNS));
+      const mainNeeded = (w) => mainDeck.overhead + rows * Math.ceil(w * FIT_CARD_ASPECT) + (rows - 1) * fitGapFor(w);
+      const widthLimit = (w) => (mainDeck.width - fitGapFor(w) * (FIT_MAIN_COLUMNS - 1)) / FIT_MAIN_COLUMNS;
+      let lo = best, hi = FIT_MAIN_MAX_CARD_W;
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (mainNeeded(mid) <= mainBudget && mid <= widthLimit(mid)) { mainW = mid; lo = mid + 1; } else { hi = mid - 1; }
+      }
+    }
+
     decks.forEach(deck => {
-      const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(best * deck.scale));
+      const fittedWidth = deck.grid.id === 'deck-grid' ? mainW : fixedCardW(deck);
+      const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, fittedWidth);
       deck.grid.style.setProperty('--fit-card-w', cardW + 'px');
       deck.grid.style.setProperty('--fit-card-h', Math.ceil(cardW * FIT_CARD_ASPECT) + 'px');
       deck.grid.style.setProperty('--fit-gap', fitGapFor(cardW) + 'px');
@@ -2113,6 +2176,14 @@ function escapeHtml(value) {
       });
     });
 
+    const setSelect = document.getElementById('set-filter');
+    if (setSelect) {
+      setSelect.addEventListener('change', (e) => {
+        playClick();
+        setFilter('set', e.target.value);
+      });
+    }
+
     const raritySelect = document.getElementById('rarity-filter');
     if (raritySelect) {
       raritySelect.addEventListener('change', (e) => {
@@ -2150,6 +2221,7 @@ function escapeHtml(value) {
       if (searchInput) searchInput.value = '';
       if (clearSearchBtn) clearSearchBtn.style.display = 'none';
       if (raritySelect) raritySelect.value = 'all';
+      if (setSelect) setSelect.value = 'all';
       if (manaSlider) {
         manaSlider.value = 10;
         if (manaSliderVal) manaSliderVal.textContent = 'Todos (10+)';
@@ -2215,7 +2287,7 @@ function escapeHtml(value) {
   };
 
   function getFilteredSortedCards() {
-    const { search, element, type, rarity, maxMana, sort } = state.filters;
+    const { search, element, type, rarity, set, maxMana, sort } = state.filters;
 
     let filtered = CARDS_DATA.filter(card => {
       if ((card.type === 'Token' || card.isToken) && type !== 'Token') {
@@ -2229,6 +2301,9 @@ function escapeHtml(value) {
         const matchFlavor = card.flavor && card.flavor.toLowerCase().includes(query);
         if (!matchName && !matchDesc && !matchFlavor) return false;
       }
+
+      const cardSet = card.source ? card.source.split('/')[0] : 'Personalizadas';
+      if (set && set !== 'all' && cardSet !== set) return false;
 
       if (element !== 'all' && card.element !== element) return false;
       if (type !== 'all' && card.type !== type) return false;
@@ -2274,6 +2349,15 @@ function escapeHtml(value) {
     const totalCountElem = document.getElementById('total-card-count');
 
     if (!libraryGrid) return;
+
+    const setSelect = document.getElementById('set-filter');
+    if (setSelect) {
+      const selectedSet = state.filters.set || 'all';
+      const sets = [...new Set(CARDS_DATA.map(card => card.source ? card.source.split('/')[0] : 'Personalizadas'))]
+        .filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+      setSelect.innerHTML = ['<option value="all">Todos los SET</option>', ...sets.map(setName => `<option value="${setName}">${setName}</option>`)].join('');
+      setSelect.value = sets.includes(selectedSet) ? selectedSet : 'all';
+    }
 
     const filtered = getFilteredSortedCards();
 
@@ -2506,10 +2590,10 @@ function escapeHtml(value) {
 
         if (payload && (payload.source === 'main' || payload.source === 'side') && payload.cardId) {
           e.preventDefault();
-          removeCardFromDeck(payload.cardId, true, payload.source);
+          removeCardFromDeck(payload.cardId, false, payload.source);
           playCardRemove();
           const card = getCardById(payload.cardId);
-          showToast(`Removido: ${card ? card.name : 'Carta'} del ${payload.source === 'side' ? 'Side Deck' : 'mazo'}`, 'info');
+          showToast(`Removida 1 copia de ${card ? card.name : 'la carta'} del ${payload.source === 'side' ? 'Side Deck' : 'mazo'}`, 'info');
         }
       });
     }
