@@ -172,10 +172,10 @@ export function initDragAndDrop() {
 
       if (payload && (payload.source === 'main' || payload.source === 'side') && payload.cardId) {
         e.preventDefault();
-        removeCardFromDeck(payload.cardId, true, payload.source);
+        removeCardFromDeck(payload.cardId, false, payload.source);
         playCardRemove();
         const card = getCardById(payload.cardId);
-        showToast(`Removido: ${card ? card.name : 'Carta'} del ${payload.source === 'side' ? 'Side Deck' : 'mazo'}`, 'info');
+        showToast(`Removida 1 copia de ${card ? card.name : 'la carta'} del ${payload.source === 'side' ? 'Side Deck' : 'mazo'}`, 'info');
       }
     });
   }

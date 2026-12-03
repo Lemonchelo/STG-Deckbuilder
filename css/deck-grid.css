@@ -373,7 +373,7 @@
 /* ── Deck Cards Grid ─────────────────────────────────────────────────────── */
 .deck-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, var(--fit-card-w, 130px));
+  grid-template-columns: repeat(11, var(--fit-card-w, 130px));
   justify-content: start;
   gap: var(--fit-gap, 12px);
   width: 100%;
@@ -501,3 +501,40 @@
 .deck-grid[data-card-size="md"] .deck-card-qty-badge { font-size: 10px; padding: 1px 6px; top: 4px; right: 4px; }
 .deck-grid[data-card-size="sm"] .deck-card-qty-badge { font-size: 9px; padding: 1px 5px; top: 3px; right: 3px; }
 .deck-grid[data-card-size="xs"] .deck-card-qty-badge { font-size: 8px; padding: 0 4px; top: 2px; right: 2px; }
+
+
+/* Fixed card geometry: deck capacity, not current count, determines sizing. */
+.deck-grid { align-content: start; grid-auto-rows: var(--fit-card-h, 196px); }
+.deck-grid .tcg-card-wrapper { width: var(--fit-card-w, 130px); height: var(--fit-card-h, 182px); }
+.deck-count-pill.is-over { color: #f87171 !important; border-color: #ef4444 !important; background: rgba(239,68,68,.14) !important; box-shadow: 0 0 12px rgba(239,68,68,.16); }
+.deck-count-pill.is-over .count-value, .deck-count-pill.is-over .count-target { color: #f87171 !important; }
+
+
+/* Empty-state overlays do not alter the deck section's reserved geometry. */
+.side-deck-dropzone-container { position: relative; }
+.side-deck-empty-state { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; }
+.extra-deck-body { position: relative; min-height: var(--fit-card-h, 0); }
+.extra-empty-state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+
+/* Sellos se representan como una sola carta con el total de copias. */
+.deck-seal-quantity-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 5;
+  min-width: 25px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(5, 15, 28, .92);
+  border: 1px solid rgba(52, 211, 153, .9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
+  font: 800 11px/1 var(--font-mono, monospace);
+  text-align: center;
+  pointer-events: none;
+}
+
+.deck-sort-btn { white-space: nowrap; }
+
+/* Side: sin tope de 10 por fila; las cartas (más chicas que en el principal) fluyen en las columnas que quepan. */
+#side-deck-grid { grid-template-columns: repeat(auto-fill, var(--fit-card-w, 100px)); }

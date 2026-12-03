@@ -11,8 +11,8 @@
  *    folder are served over HTTP(S) (GitHub Pages, Netlify, a local dev server).
  *    It does nothing (silently) when fetch() isn't usable — e.g. opened via file://,
  *    or the manifest hasn't been generated yet — so file:// keeps working as before.
- *    GitHub Actions generates the manifest automatically before publishing.
- *    Run the generator locally only when testing new cards over HTTP.
+ *    Run `node tests/generate-pool-manifest.cjs` after adding cards to a SET-N
+ *    folder so the manifest matches what's actually on disk.
  *
  * B) Using the File System Access API (window.showDirectoryPicker), kept for local
  *    development: lets you point at a `cartas` folder anywhere on disk (e.g. before
@@ -234,7 +234,7 @@ const RARITY_MAP = {
 
 const ELEMENT_MAP = {
   marte: 'marte', mars: 'marte', fuego: 'marte', rojo: 'marte', red: 'marte',
-  neptuno: 'neptuno', neptune: 'neptuno', agua: 'neptuno', azul: 'neptuno', blue: 'neptuno', water: 'neptuno',
+  neptuno: 'neptuno', nepturno: 'neptuno', neptune: 'neptuno', agua: 'neptuno', azul: 'neptuno', blue: 'neptuno', water: 'neptuno',
   jupiter: 'jupiter', júpiter: 'jupiter', oro: 'jupiter', dorado: 'jupiter', gold: 'jupiter', ambar: 'jupiter',
   tierra: 'tierra', earth: 'tierra', terra: 'tierra', verde: 'tierra', green: 'tierra', naturaleza: 'tierra',
   saturno: 'saturno', saturn: 'saturno', morado: 'saturno', violeta: 'saturno', purple: 'saturno',

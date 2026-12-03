@@ -50,10 +50,7 @@
           <span class="btn-icon">📁</span>
           <span class="btn-label">Importar Cartas</span>
         </button>
-        <button id="btn-check-pool-updates" class="btn btn-secondary" title="Cargar o actualizar la pool base (cartas/SET-N) desde la carpeta del proyecto">
-          <span class="btn-icon">🔄</span>
-          <span class="btn-label">Buscar Actualizaciones</span>
-        </button>
+
         <button id="btn-test-hand" class="btn btn-secondary" title="Simular mano inicial y robos">
           <span class="btn-icon">🎴</span>
           <span class="btn-label">Probar Mano</span>
@@ -96,8 +93,16 @@
 
     <!-- MAIN TWO-COLUMN WORKSPACE -->
     <main class="main-workspace">
-      
-      <!-- LEFT SECTION: DECK BUILDING BOARD (MAIN 40 DECK + AUTOMATED EXTRA DECK) -->
+
+      <!-- PERSISTENT CARD INSPECTOR -->
+      <aside class="card-inspector-panel" id="card-inspector-panel" aria-label="Carta seleccionada">
+        <div class="inspector-panel-heading">Carta seleccionada</div>
+        <div class="inspector-content" id="inspector-content">
+          <div class="inspector-placeholder"><span class="placeholder-card-icon">🎴</span><strong>Seleccioná una carta</strong><span>Su imagen, descripción y acciones aparecerán acá.</span></div>
+        </div>
+      </aside>
+
+      <!-- CENTER SECTION: DECK BUILDING BOARD (MAIN 40 DECK + AUTOMATED EXTRA DECK) -->
       <section class="deck-section" id="deck-section">
         
         <!-- Deck Analytics Bar -->
@@ -114,23 +119,13 @@
               </div>
             </div>
 
-            <!-- Type & Planetary Summary Breakdown -->
-            <div class="deck-composition-box">
-              <div class="box-title">Composición del Mazo (Límites: 4 Común, 3 Rara, 2 Épica, 1 Leg.)</div>
-              <div class="type-breakdown-tags" id="type-breakdown-tags">
-                <span class="type-pill" id="pill-creatures">Criaturas: 0</span>
-                <span class="type-pill" id="pill-fast-spells">H. Rápido: 0</span>
-                <span class="type-pill" id="pill-slow-spells">H. Lento: 0</span>
-                <span class="type-pill" id="pill-structures">Estructuras: 0</span>
-                <span class="type-pill" id="pill-artifacts">Artefactos: 0</span>
-                <span class="type-pill" id="pill-sellos" style="color:#34d399; font-weight:700;">Sellos: 0</span>
-                <span class="type-pill" id="pill-terrains">Terrenos: 0</span>
-              </div>
-              <!-- Planetary Distribution Dots -->
-              <div class="element-dots-row" id="element-distribution-dots">
-                <!-- Dynamically rendered planet dots -->
-              </div>
-            </div>
+          </div>
+          <div hidden aria-hidden="true">
+            <div id="type-breakdown-tags"></div>
+            <span id="pill-creatures"></span><span id="pill-fast-spells"></span>
+            <span id="pill-slow-spells"></span><span id="pill-structures"></span>
+            <span id="pill-artifacts"></span><span id="pill-sellos"></span><span id="pill-terrains"></span>
+            <div id="element-distribution-dots"></div>
           </div>
         </div>
 
@@ -142,13 +137,13 @@
             <div class="deck-sub-header">
               <span class="sub-title">🎴 Mazo Principal</span>
               <div class="deck-sub-header-right">
-                <span class="sub-tip">Límites: 4 Comunes, 3 Raras, 2 Épicas, 1 Legendaria</span>
                 <!-- Main Deck 40-Card Counter -->
-                <div class="deck-count-pill" id="deck-count-pill" title="El mazo principal debe contener exactamente 40 cartas">
+                <div class="deck-count-pill" id="deck-count-pill">
                   <span class="count-label">Mazo:</span>
                   <span class="count-value" id="deck-total-count">0</span>
                   <span class="count-target">/ 40</span>
                 </div>
+                <button id="btn-sort-decks" class="btn btn-secondary btn-sm deck-sort-btn" type="button" title="Ordenar Mazo Principal y Side">↕ Ordenar</button>
               </div>
             </div>
 
@@ -165,10 +160,6 @@
               <div class="deck-empty-state" id="deck-empty-state">
                 <div class="empty-icon-shield">🎴</div>
                 <h3>Tu mazo está vacío</h3>
-                <p>Arrastra cartas desde la biblioteca o haz clic derecho sobre ellas para agregarlas (hasta 40 cartas).</p>
-                <div class="empty-quick-tip">
-                  <span>💡 Recuerda agregar cartas <strong>Sello</strong> para proveer de recursos a tus invocaciones.</span>
-                </div>
               </div>
 
               <!-- Active Cards Grid in Main Deck -->
@@ -183,9 +174,8 @@
             <div class="deck-sub-header">
               <span class="sub-title">🗂️ Side Deck</span>
               <div class="deck-sub-header-right">
-                <span class="sub-tip">Cartas alternativas para BO3</span>
                 <!-- Side Deck Counter -->
-                <div class="deck-count-pill side-deck-count-pill" id="side-deck-count-pill" title="El Side Deck admite hasta 15 cartas y comparte el límite de copias con el Mazo Principal">
+                <div class="deck-count-pill side-deck-count-pill" id="side-deck-count-pill">
                   <span class="count-label">Side:</span>
                   <span class="count-value" id="side-deck-total-count">0</span>
                   <span class="count-target">/ 15</span>
@@ -196,17 +186,13 @@
             <div class="deck-dropzone-container side-deck-dropzone-container" id="side-deck-dropzone">
               <div class="deck-drop-highlight" id="side-deck-drop-highlight">
                 <div class="drop-pulse-border"></div>
-                <div class="drop-message">
-                  <span class="drop-icon">✨</span>
-                  <span>¡Suelta la carta aquí para agregarla al Side Deck!</span>
-                </div>
+                <div class="drop-message"><span class="drop-icon">✨</span></div>
               </div>
 
               <!-- Empty State -->
               <div class="deck-empty-state side-deck-empty-state" id="side-deck-empty-state">
                 <div class="empty-icon-shield">🗂️</div>
                 <h3>Tu Side Deck está vacío</h3>
-                <p>Arrastra cartas desde la biblioteca hasta acá (hasta 15 cartas). El límite de copias por carta se comparte con el Mazo Principal.</p>
               </div>
 
               <!-- Active Cards Grid in Side Deck -->
@@ -224,7 +210,6 @@
                 <span class="extra-auto-badge">Automático</span>
               </div>
               <div class="extra-deck-header-right">
-                <span class="extra-deck-desc">Se agregan y remueven automáticamente según las facciones presentes en tu mazo principal.</span>
                 <!-- Extra Deck (Token) Counter -->
                 <div class="extra-tokens-pill" id="extra-tokens-pill" title="Tokens generados automáticamente según las facciones activas en tu mazo">
                   <span class="count-label">Mazo Extra:</span>
@@ -253,7 +238,7 @@
         <!-- Sidebar Header with Card Count -->
         <div class="library-header">
           <div class="library-title-row">
-            <h2 class="section-title" title="Clic: ver detalle · Clic derecho o arrastrar: agregar al mazo">Colección</h2>
+            <h2 class="section-title" title="Clic: inspeccionar · Clic derecho o arrastrar: agregar al mazo">Colección</h2>
             <div class="library-count-badge" id="library-count-badge">
               Mostrando <span id="filtered-card-count">0</span> / <span id="total-card-count">0</span>
             </div>
@@ -338,6 +323,14 @@
                     <span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10+</span>
                   </div>
                 </div>
+              </div>
+
+              <!-- SET Filter -->
+              <div class="filter-group">
+                <span class="filter-group-label">SET:</span>
+                <select id="set-filter" class="custom-select">
+                  <option value="all">Todos los SET</option>
+                </select>
               </div>
 
               <!-- Rarity Filter -->
@@ -465,18 +458,6 @@
           </button>
         </div>
       </div>
-    </div>
-
-    <!-- MODAL: CARD INSPECTOR (3D HD VIEW) -->
-    <div class="modal-backdrop" id="modal-card-inspector">
-      <button class="inspector-nav-btn inspector-nav-prev" id="btn-inspector-prev" type="button" aria-label="Carta anterior">&#10094;</button>
-      <div class="modal-dialog modal-inspector" role="dialog" aria-modal="true" aria-label="Detalle de carta">
-        <button class="modal-close-btn" id="btn-close-inspector" type="button" aria-label="Cerrar detalle">&times;</button>
-        <div class="inspector-content" id="inspector-content">
-          <!-- Populated dynamically by JS with 3D card and lore -->
-        </div>
-      </div>
-      <button class="inspector-nav-btn inspector-nav-next" id="btn-inspector-next" type="button" aria-label="Carta siguiente">&#10095;</button>
     </div>
 
     <!-- MODAL: CARD FULLSCREEN ZOOM (reached by clicking the card inside the inspector) -->
@@ -608,23 +589,8 @@
           <button class="modal-close-btn" id="btn-close-banlist">&times;</button>
         </div>
         <div class="modal-body">
-          <p class="banlist-desc">
-            Definí un límite de copias propio para una carta, distinto del límite por rareza (por ejemplo, 8 u 1 copia en vez de 4). El límite queda guardado de forma permanente y se comparte entre el Mazo Principal y el Side Deck.
-          </p>
-          <div class="banlist-search-row">
-            <input type="text" id="banlist-search" class="filter-search-input" placeholder="Buscar carta para restringir...">
-          </div>
-          <div class="banlist-results" id="banlist-search-results">
-            <!-- Rendered dynamically by JS -->
-          </div>
-
-          <div class="banlist-active-list-wrap">
-            <h3>Restricciones activas</h3>
-            <div class="banlist-active-list" id="banlist-active-list">
-              <!-- Rendered dynamically by JS -->
-            </div>
-            <p class="banlist-empty" id="banlist-empty-msg" style="display: none;">No hay restricciones definidas todavía.</p>
-          </div>
+          <div class="banlist-gallery" id="banlist-gallery"></div>
+          <p class="banlist-empty" id="banlist-empty-msg" style="display: none;">No hay cartas en la Banlist.</p>
         </div>
         <div class="modal-footer">
           <button id="btn-close-banlist-footer" class="btn btn-secondary">Cerrar</button>

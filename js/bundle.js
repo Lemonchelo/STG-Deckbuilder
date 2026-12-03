@@ -246,7 +246,7 @@ function escapeHtml(value) {
 
   const ELEMENT_MAP = {
     marte: 'marte', mars: 'marte', fuego: 'marte', rojo: 'marte', red: 'marte',
-    neptuno: 'neptuno', neptune: 'neptuno', agua: 'neptuno', azul: 'neptuno', blue: 'neptuno', water: 'neptuno',
+    neptuno: 'neptuno', nepturno: 'neptuno', neptune: 'neptuno', agua: 'neptuno', azul: 'neptuno', blue: 'neptuno', water: 'neptuno',
     jupiter: 'jupiter', júpiter: 'jupiter', oro: 'jupiter', dorado: 'jupiter', gold: 'jupiter', ambar: 'jupiter',
     tierra: 'tierra', earth: 'tierra', terra: 'tierra', verde: 'tierra', green: 'tierra', naturaleza: 'tierra',
     saturno: 'saturno', saturn: 'saturno', morado: 'saturno', violeta: 'saturno', purple: 'saturno',
@@ -417,12 +417,15 @@ function escapeHtml(value) {
     sideDeck: [], // Side Deck (shares copy limits with Main Deck)
     maxDeckSize: 40,
     maxSideDeckSize: 15,
+    maxDeckOverflow: 11,     // cartas permitidas por encima de 40 en el principal (hasta 51)
+    maxSideDeckOverflow: 3,  // cartas permitidas por encima de 15 en el side (hasta 18)
     banlist: {}, // { [cardId]: customCopyLimit } — persists independently of the active deck
     filters: {
       search: '',
       element: 'all',
       type: 'all',
       rarity: 'all',
+      set: 'all',
       maxMana: 10,
       sort: 'cost-asc',
       cardScale: 1.0
@@ -552,6 +555,13 @@ function escapeHtml(value) {
     return deckArrayFor(target).reduce((sum, item) => sum + item.count, 0);
   }
 
+  /** Tope duro de cartas: tamaño del mazo + exceso permitido. Pasado el tamaño base el mazo queda en "Exceso" pero editable. */
+  function getDeckHardLimit(target = 'main') {
+    return target === 'side'
+      ? state.maxSideDeckSize + state.maxSideDeckOverflow
+      : state.maxDeckSize + state.maxDeckOverflow;
+  }
+
   function getCardCountInDeck(cardId, target = 'main') {
     const found = deckArrayFor(target).find(item => item.cardId === cardId);
     return found ? found.count : 0;
@@ -665,14 +675,11 @@ function escapeHtml(value) {
       };
     }
 
-    const sizeLimit = target === 'side' ? state.maxSideDeckSize : state.maxDeckSize;
-    const totalCount = getDeckTotalCount(target);
-    if (totalCount >= sizeLimit) {
+    const hardLimit = getDeckHardLimit(target);
+    if (getDeckTotalCount(target) >= hardLimit) {
       return {
         allowed: false,
-        reason: target === 'side'
-          ? `El Side Deck ya tiene ${sizeLimit} cartas (tamaño máximo).`
-          : `El mazo principal ya tiene ${sizeLimit} cartas (tamaño máximo).`
+        reason: `${target === 'side' ? 'El Side Deck' : 'El Mazo Principal'} ya alcanzó el máximo de ${hardLimit} cartas (${target === 'side' ? state.maxSideDeckSize : state.maxDeckSize} + ${target === 'side' ? state.maxSideDeckOverflow : state.maxDeckOverflow} de exceso).`
       };
     }
 
@@ -753,18 +760,9 @@ function escapeHtml(value) {
     }
 
     const toArr = deckArrayFor(toTarget);
-    const toSizeLimit = toTarget === 'side' ? state.maxSideDeckSize : state.maxDeckSize;
-    const toCurrentTotal = getDeckTotalCount(toTarget);
-
-    if (toCurrentTotal + 1 > toSizeLimit) {
-      return {
-        success: false,
-        reason: toTarget === 'side'
-          ? `El Side Deck ya tiene ${toSizeLimit} cartas (tamaño máximo).`
-          : `El Mazo Principal ya tiene ${toSizeLimit} cartas (tamaño máximo).`
-      };
+    if (getDeckTotalCount(toTarget) >= getDeckHardLimit(toTarget)) {
+      return { success: false, reason: `${toTarget === 'side' ? 'El Side Deck' : 'El Mazo Principal'} ya alcanzó el máximo de ${getDeckHardLimit(toTarget)} cartas.` };
     }
-
     if (fromArr[fromIndex].count <= 1) {
       fromArr.splice(fromIndex, 1);
     } else {
@@ -835,6 +833,7 @@ function escapeHtml(value) {
     state.filters.element = 'all';
     state.filters.type = 'all';
     state.filters.rarity = 'all';
+    state.filters.set = 'all';
     state.filters.maxMana = 10;
     state.filters.sort = 'cost-asc';
     notifyFiltersChanged();
@@ -1128,8 +1127,8 @@ function escapeHtml(value) {
 
       const mainTotal = [...mainCounts.values()].reduce((a,b) => a+b, 0);
       const sideTotal = [...sideCounts.values()].reduce((a,b) => a+b, 0);
-      if (mainTotal > state.maxDeckSize) throw new Error(`El mazo principal no puede superar las ${state.maxDeckSize} cartas.`);
-      if (sideTotal > state.maxSideDeckSize) throw new Error(`El side deck no puede superar las ${state.maxSideDeckSize} cartas.`);
+      if (mainTotal > getDeckHardLimit('main')) throw new Error(`El mazo principal no puede superar las ${getDeckHardLimit('main')} cartas.`);
+      if (sideTotal > getDeckHardLimit('side')) throw new Error(`El side deck no puede superar las ${getDeckHardLimit('side')} cartas.`);
       if (data.deckName !== undefined && typeof data.deckName !== 'string') throw new Error('Nombre de mazo inválido.');
       state.deck = [...mainCounts].map(([cardId,count]) => ({cardId,count}));
       state.sideDeck = [...sideCounts].map(([cardId,count]) => ({cardId,count}));
@@ -1463,16 +1462,7 @@ function escapeHtml(value) {
     if (banlisted && !isHandItem) {
       banlistBadgeHtml = `<div class="card-banlist-badge" title="Restricción de Banlist: máximo ${maxCopies} copias entre Mazo Principal y Side Deck">🚫 ${maxCopies}</div>`;
     }
-
-    let deckQtyBadgeHtml = '';
-    if (isDeckItem) {
-      const atSharedMax = !isSello && combined >= maxCopies;
-      deckQtyBadgeHtml = `
-        <div class="deck-card-qty-badge ${atSharedMax ? 'is-max' : ''}">
-          x${deckCount}
-        </div>
-      `;
-    }
+  const deckQtyBadgeHtml = '';
 
     const cardGraphic = card.imageUrl
       ? `<img src="${escapeHtml(card.imageUrl)}" alt="${escapeHtml(card.name)}" class="full-card-image" loading="lazy">`
@@ -1541,22 +1531,18 @@ function escapeHtml(value) {
     }
   }
 
+  let selectedInspectorCardId = null;
+  let selectedInspectorTarget = 'main';
+
   function openCardInspector(cardId, options = {}) {
-    const { target = 'main', context = 'library', contextIds: providedContextIds = null } = options;
+    const { target = 'main', silent = false } = options;
     const card = getCardById(cardId);
-    if (!card) return;
-
-    const modal = document.getElementById('modal-card-inspector');
     const content = document.getElementById('inspector-content');
-    if (!modal || !content) return;
-
-    playClick();
-
-    const contextIds = getContextCardIds(context, providedContextIds);
-    const contextIndex = contextIds.indexOf(card.id);
-    const hasPrev = contextIndex > 0;
-    const hasNext = contextIndex !== -1 && contextIndex < contextIds.length - 1;
-
+    if (!card || !content) return;
+  
+    selectedInspectorCardId = card.id;
+    selectedInspectorTarget = target;
+    if (!silent) playClick();
     const elementInfo = ELEMENTS[card.element] || ELEMENTS.neutral;
     const currentInMain = getCardCountInDeck(card.id, 'main');
     const currentInSide = getCardCountInDeck(card.id, 'side');
@@ -1566,174 +1552,87 @@ function escapeHtml(value) {
     const isToken = card.type === 'Token' || card.isToken;
     const banlistLimit = getBanlistLimit(card.id);
     const banlisted = banlistLimit !== undefined;
-
     const rarityBadgeHtml = banlisted
-      ? `<span class="inspector-badge" style="background: rgba(248,113,113,0.15); color: #f87171; border: 1px solid #ef4444;">🚫 Banlist: máx. ${banlistLimit}</span>`
+      ? `<span class="inspector-badge" style="background:rgba(248,113,113,.15);color:#f87171;border:1px solid #ef4444;">🚫 Banlist: máx. ${banlistLimit}</span>`
       : (isSello
-        ? `<span class="inspector-badge" style="background: rgba(52,211,153,0.15); color: #34d399; border: 1px solid #10b981;">🏛️ Sello (Sin Límite)</span>`
-        : `<span class="inspector-badge" style="background: rgba(255,255,255,0.06); color: #fbbf24; border: 1px solid #fbbf24;">💎 ${escapeHtml(card.rarity)}</span>`);
-
-    const targetLabel = target === 'side' ? 'Side Deck' : 'Mazo Principal';
-    const targetCount = target === 'side' ? currentInSide : currentInMain;
-    const addResolvedTarget = target === 'side'
-      ? 'side'
-      : (getDeckTotalCount('main') >= state.maxDeckSize ? 'side' : 'main');
-
-    const addBtnText = isSello && !banlisted
-      ? `<span>+</span> Agregar a ${targetLabel} (x${targetCount})`
-      : `<span>+</span> Agregar a ${targetLabel} (${currentCombined}/${maxCopies})`;
-    const removeBtnText = `<span>−</span> Quitar de ${targetLabel} (x${targetCount})`;
-
-    const canAdd = !isToken && canAddCardToDeck(card.id, addResolvedTarget).allowed;
-    const canRemove = !isToken && targetCount > 0;
-
+        ? `<span class="inspector-badge" style="background:rgba(52,211,153,.15);color:#34d399;border:1px solid #10b981;">🏛️ Sello (Sin Límite)</span>`
+        : `<span class="inspector-badge" style="background:rgba(255,255,255,.06);color:#fbbf24;border:1px solid #fbbf24;">💎 ${escapeHtml(card.rarity)}</span>`);
+    const canAddMain = !isToken && canAddCardToDeck(card.id, 'main').allowed;
+    const canAddSide = !isToken && canAddCardToDeck(card.id, 'side').allowed;
+    const canRemoveMain = !isToken && currentInMain > 0;
+    const canRemoveSide = !isToken && currentInSide > 0;
+    const addLabel = isSello && !banlisted ? '' : ` · ${currentCombined}/${maxCopies}`;
+  
     content.innerHTML = `
-      <div class="inspector-card-col" id="inspector-card-container">
-        <span class="inspector-zoom-hint">🔍 Clic en la carta para verla en pantalla completa</span>
-      </div>
+      <div class="inspector-card-col" id="inspector-card-container"></div>
       <div class="inspector-details-col">
         <div class="inspector-name">${escapeHtml(card.name)}</div>
         <div class="inspector-meta-row">
-          <span class="inspector-badge" style="background: ${elementInfo.glow}; color: #ffffff; border: 1px solid ${elementInfo.color};">
-            ${renderElementIcon(card.element)} ${elementInfo.name}
-          </span>
-          <span class="inspector-badge" style="background: rgba(255,255,255,0.06); color: var(--text-secondary); border: 1px solid var(--border-medium);">
-            ${escapeHtml(card.type)}
-          </span>
+          <span class="inspector-badge" style="background:${elementInfo.glow};color:#fff;border:1px solid ${elementInfo.color};">${renderElementIcon(card.element)} ${elementInfo.name}</span>
+          <span class="inspector-badge" style="background:rgba(255,255,255,.06);color:var(--text-secondary);border:1px solid var(--border-medium);">${escapeHtml(card.type)}</span>
           ${rarityBadgeHtml}
-          <span class="inspector-badge" style="background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid #38bdf8;">
-            💧 Coste: ${card.cost}
-          </span>
-          ${card.attack !== null ? `
-            <span class="inspector-badge" style="background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid #ef4444;">
-              ⚔️ ${card.attack}
-            </span>
-            <span class="inspector-badge" style="background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid #10b981;">
-              ❤️ ${card.health}
-            </span>
-          ` : ''}
+          <span class="inspector-badge" style="background:rgba(56,189,248,.15);color:#38bdf8;border:1px solid #38bdf8;">💧 Coste: ${card.cost}</span>
+          ${card.attack !== null ? `<span class="inspector-badge" style="background:rgba(239,68,68,.2);color:#f87171;border:1px solid #ef4444;">⚔️ ${card.attack}</span><span class="inspector-badge" style="background:rgba(16,185,129,.2);color:#34d399;border:1px solid #10b981;">❤️ ${card.health}</span>` : ''}
         </div>
-
-        <div class="inspector-desc-box">
-          <p>${escapeHtml(card.description)}</p>
-        </div>
-
-        <div class="inspector-flavor">
-          ${escapeHtml(card.flavor)}
-        </div>
-
+        <div class="inspector-desc-box"><p>${escapeHtml(card.description)}</p></div>
+        ${card.flavor ? `<div class="inspector-flavor">${escapeHtml(card.flavor)}</div>` : ''}
         ${!isToken ? `
-          <div class="inspector-target-toggle" role="group" aria-label="Elegir mazo destino">
-            <button type="button" class="target-toggle-btn ${target === 'main' ? 'active' : ''}" data-target="main">Mazo Principal</button>
-            <button type="button" class="target-toggle-btn ${target === 'side' ? 'active' : ''}" data-target="side">Side Deck</button>
-          </div>
           <div class="inspector-actions">
-            <button id="btn-inspector-remove" class="btn btn-secondary" ${!canRemove ? 'disabled' : ''}>
-              ${removeBtnText}
-            </button>
-            <button id="btn-inspector-add" class="btn btn-primary" ${!canAdd ? 'disabled' : ''}>
-              ${addBtnText}
-            </button>
-          </div>
-        ` : ''}
-      </div>
-    `;
-
+            <button id="btn-inspector-add-main" class="btn btn-primary" ${!canAddMain ? 'disabled' : ''}>＋ Mazo Principal (${currentInMain})${addLabel}</button>
+            <button id="btn-inspector-add-side" class="btn btn-primary" ${!canAddSide ? 'disabled' : ''}>＋ Side Deck (${currentInSide})${addLabel}</button>
+            <button id="btn-inspector-remove-main" class="btn btn-secondary" ${!canRemoveMain ? 'disabled' : ''}>− Quitar de Principal (${currentInMain})</button>
+            <button id="btn-inspector-remove-side" class="btn btn-secondary" ${!canRemoveSide ? 'disabled' : ''}>− Quitar de Side (${currentInSide})</button>
+          </div>` : ''}
+      </div>`;
+  
     const cardElem = createCardElement(card, { draggable: false });
     const cardContainer = content.querySelector('#inspector-card-container');
-    cardContainer.insertBefore(cardElem, cardContainer.firstChild);
-
-    const inspectFace = cardElem.querySelector('.tcg-card');
-    if (inspectFace) {
-      inspectFace.classList.add('is-zoomable');
-      inspectFace.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openCardFullscreen(card);
-      });
+    cardContainer.appendChild(cardElem);
+    const face = cardElem.querySelector('.tcg-card');
+    if (face) {
+      face.classList.add('is-zoomable');
+      face.addEventListener('click', event => { event.stopPropagation(); openCardFullscreen(card); });
     }
-
-    content.querySelectorAll('.target-toggle-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (btn.dataset.target === target) return;
-        playClick();
-        openCardInspector(card.id, { target: btn.dataset.target, context, contextIds: providedContextIds });
-      });
+  
+    content.querySelector('#btn-inspector-add-main')?.addEventListener('click', () => {
+      const result = addCardToDeck(card.id, 'main');
+      if (result.success) { playCardDrop(); openCardInspector(card.id, { target: 'main' }); }
     });
-
-    const addBtn = content.querySelector('#btn-inspector-add');
-    if (addBtn) {
-      addBtn.addEventListener('click', () => {
-        const result = addCardToDeck(card.id, addResolvedTarget);
-        if (result.success) {
-          playCardDrop();
-          openCardInspector(card.id, { target, context, contextIds: providedContextIds });
-        }
-      });
-    }
-
-    const removeBtn = content.querySelector('#btn-inspector-remove');
-    if (removeBtn) {
-      removeBtn.addEventListener('click', () => {
-        removeCardFromDeck(card.id, false, target);
-        playCardRemove();
-        openCardInspector(card.id, { target, context, contextIds: providedContextIds });
-      });
-    }
-
-    const prevBtn = document.getElementById('btn-inspector-prev');
-    const nextBtn = document.getElementById('btn-inspector-next');
-    if (prevBtn) {
-      prevBtn.disabled = !hasPrev;
-      prevBtn.onclick = () => {
-        if (!hasPrev) return;
-        openCardInspector(contextIds[contextIndex - 1], { target, context, contextIds: providedContextIds });
-      };
-    }
-    if (nextBtn) {
-      nextBtn.disabled = !hasNext;
-      nextBtn.onclick = () => {
-        if (!hasNext) return;
-        openCardInspector(contextIds[contextIndex + 1], { target, context, contextIds: providedContextIds });
-      };
-    }
-
-    if (!modal.classList.contains('is-open')) modal.returnFocus = document.activeElement;
-  modal.classList.add('is-open');
-  document.getElementById('btn-close-inspector')?.focus();
+    content.querySelector('#btn-inspector-add-side')?.addEventListener('click', () => {
+      const result = addCardToDeck(card.id, 'side');
+      if (result.success) { playCardDrop(); openCardInspector(card.id, { target: 'side' }); }
+    });
+    content.querySelector('#btn-inspector-remove-main')?.addEventListener('click', () => {
+      removeCardFromDeck(card.id, false, 'main');
+      playCardRemove();
+      openCardInspector(card.id, { target: 'main' });
+    });
+    content.querySelector('#btn-inspector-remove-side')?.addEventListener('click', () => {
+      removeCardFromDeck(card.id, false, 'side');
+      playCardRemove();
+      openCardInspector(card.id, { target: 'side' });
+    });
   }
 
-function initCardInspector() {
-  const modal = document.getElementById('modal-card-inspector');
-  const close = document.getElementById('btn-close-inspector');
-  close?.addEventListener('click', closeCardInspector);
-  modal?.addEventListener('click', event => {
-    if (event.target === modal) closeCardInspector();
-  });
+  function initCardInspector() {
+    const fsModal = document.getElementById('modal-card-fullscreen');
+    const fsClose = document.getElementById('btn-close-fullscreen-card');
+    fsClose?.addEventListener('click', closeCardFullscreen);
+    fsModal?.addEventListener('click', event => {
+      if (event.target === fsModal) closeCardFullscreen();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && fsModal?.classList.contains('is-open')) {
+        event.preventDefault();
+        closeCardFullscreen();
+      }
+    });
+  }
 
-  const fsModal = document.getElementById('modal-card-fullscreen');
-  const fsClose = document.getElementById('btn-close-fullscreen-card');
-  fsClose?.addEventListener('click', closeCardFullscreen);
-  fsModal?.addEventListener('click', event => {
-    if (event.target === fsModal) closeCardFullscreen();
-  });
+  function closeCardInspector() { /* Persistent inspector: no modal to close. */ }
 
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Tab' && modal?.classList.contains('is-open')) {
-      const controls = [...modal.querySelectorAll('button:not(:disabled), [tabindex="0"]')];
-      const index = controls.indexOf(document.activeElement);
-      if (event.shiftKey && index <= 0) { event.preventDefault(); controls.at(-1)?.focus(); }
-      else if (!event.shiftKey && (index < 0 || index === controls.length-1)) { event.preventDefault(); controls[0]?.focus(); }
-    }
-    if (event.key === 'Escape') {
-      if (fsModal?.classList.contains('is-open')) { event.preventDefault(); closeCardFullscreen(); return; }
-      if (modal?.classList.contains('is-open')) { event.preventDefault(); closeCardInspector(); }
-    }
-  });
-}
-
-  function closeCardInspector() {
-    const modal = document.getElementById('modal-card-inspector');
-    if (modal) { modal.classList.remove('is-open'); modal.returnFocus?.focus(); }
+  function refreshCardInspector() {
+    if (selectedInspectorCardId) openCardInspector(selectedInspectorCardId, { target: selectedInspectorTarget, silent: true });
   }
 
   function openCardFullscreen(card) {
@@ -1905,6 +1804,7 @@ function initCardInspector() {
 
     setupDeckGridInteractions(deckGrid, 'main');
     setupDeckGridInteractions(sideDeckGrid, 'side');
+    document.getElementById('btn-sort-decks')?.addEventListener('click', () => { playClick(); sortDecks(); });
 
     if (extraDeckGrid) {
       extraDeckGrid.addEventListener('click', (e) => {
@@ -1929,15 +1829,56 @@ function initCardInspector() {
         const card = getCardById(item.cardId);
         if (!card) return;
 
-        const cardElem = createCardElement(card, {
-          isDeckItem: true,
-          deckCount: item.count,
-          draggable: true
-        });
-        cardElem.dataset.deckIndex = index;
-        gridEl.appendChild(cardElem);
+        const isSello = card.type === 'Sello' || card.isSello || !card.rarity;
+        const copiesToRender = isSello ? 1 : item.count;
+        for (let copy = 0; copy < copiesToRender; copy++) {
+          const cardElem = createCardElement(card, { isDeckItem: true, draggable: true });
+          cardElem.dataset.deckIndex = index;
+          cardElem.dataset.copyIndex = copy;
+          if (isSello && item.count > 1) {
+            const badge = document.createElement('div');
+            badge.className = 'deck-seal-quantity-badge';
+            badge.textContent = `x${item.count}`;
+            badge.title = `${item.count} copias de este Sello`;
+            cardElem.querySelector('.tcg-card')?.appendChild(badge);
+          }
+          gridEl.appendChild(cardElem);
+        }
       });
     }
+  }
+
+  function sortDecks() {
+    const rarityOrder = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
+    const sortEntries = (entries) => entries.sort((a, b) => {
+      const cardA = getCardById(a.cardId);
+      const cardB = getCardById(b.cardId);
+      if (!cardA || !cardB) return cardA ? -1 : (cardB ? 1 : 0);
+      // Los Sellos ignoran la agrupación por facción de las demás cartas: van al final, agrupados entre sí
+      const selloA = cardA.type === 'Sello' || !!cardA.isSello;
+      const selloB = cardB.type === 'Sello' || !!cardB.isSello;
+      if (selloA !== selloB) return selloA ? 1 : -1;
+      if (selloA) {
+        const selloFaction = String(cardA.element || 'neutral').localeCompare(String(cardB.element || 'neutral'), 'es', { sensitivity: 'base' });
+        if (selloFaction !== 0) return selloFaction;
+        return String(cardA.name || '').localeCompare(String(cardB.name || ''), 'es', { sensitivity: 'base' });
+      }
+      const factionA = String(cardA.element || 'neutral');
+      const factionB = String(cardB.element || 'neutral');
+      const factionCompare = factionA.localeCompare(factionB, 'es', { sensitivity: 'base' });
+      if (factionCompare !== 0) return factionCompare;
+      const rarityA = Object.prototype.hasOwnProperty.call(rarityOrder, cardA.rarity) ? rarityOrder[cardA.rarity] : 4;
+      const rarityB = Object.prototype.hasOwnProperty.call(rarityOrder, cardB.rarity) ? rarityOrder[cardB.rarity] : 4;
+      if (rarityA !== rarityB) return rarityA - rarityB;
+      const costA = Number(cardA.cost) || 0;
+      const costB = Number(cardB.cost) || 0;
+      if (costA !== costB) return costB - costA;
+      return String(cardA.name || '').localeCompare(String(cardB.name || ''), 'es', { sensitivity: 'base' });
+    });
+    sortEntries(state.deck);
+    sortEntries(state.sideDeck);
+    saveToLocalStorage();
+    renderDeck();
   }
 
   function renderSideDeck() {
@@ -2017,6 +1958,7 @@ function initCardInspector() {
 
     updateDeckCompositionStats();
     renderManaCurve();
+    refreshCardInspector();
 
     fitDeckLayout();
   }
@@ -2026,6 +1968,8 @@ function initCardInspector() {
   // size is recomputed from the free space and the number of cards in each deck.
   const FIT_CARD_ASPECT = 1.4;   // card height / width (5:7 cards)
   const FIT_MAX_CARD_W = 150;
+  const FIT_MAIN_COLUMNS = 11;     // cartas por fila del Mazo Principal
+  const FIT_MAIN_MAX_CARD_W = 220; // tope del Mazo Principal (Side/Extra no lo usan)
   const FIT_MIN_CARD_W = 44;     // below this size the area scrolls as a last resort
   const FIT_EXTRA_SCALE = 0.75;  // tokens are automatic and shown smaller than Main/Side cards
 
@@ -2052,7 +1996,7 @@ function initCardInspector() {
       return {
         grid,
         scale: deck.scale,
-        count: grid.children.length,
+        count: deck.gridId === 'deck-grid' ? state.maxDeckSize : (deck.gridId === 'side-deck-grid' ? state.maxSideDeckSize : Math.max(1, CARDS_DATA.filter(card => card.type === 'Token' || card.isToken).length)),
         width: grid.clientWidth,
         // Everything in the section that is not the card grid (title, padding, borders)
         overhead: section.offsetHeight - grid.offsetHeight
@@ -2067,7 +2011,7 @@ function initCardInspector() {
     const neededHeight = (w) => decks.reduce((total, deck) => {
       const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(w * deck.scale));
       const gap = fitGapFor(cardW);
-      const columns = Math.max(1, Math.floor((deck.width + gap) / (cardW + gap)));
+      const columns = Math.min(10, Math.max(1, Math.floor((deck.width + gap) / (cardW + gap))));
       const rows = Math.max(1, Math.ceil(deck.count / columns)); // an empty deck keeps one row as drop target
       return total + deck.overhead + rows * Math.ceil(cardW * FIT_CARD_ASPECT) + (rows - 1) * gap;
     }, 0);
@@ -2085,8 +2029,34 @@ function initCardInspector() {
       }
     }
 
+    // Side y Extra conservan el tamaño calculado arriba (`best`) y fluyen en las columnas que quepan.
+    // El Mazo Principal (10 por fila) aprovecha todo el alto restante para crecer.
+    const sideExtra = decks.filter(deck => deck.grid.id !== 'deck-grid');
+    const mainDeck = decks.find(deck => deck.grid.id === 'deck-grid');
+    const fixedCardW = (deck) => Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(best * deck.scale));
+    const flowHeight = (deck) => {
+      const cardW = fixedCardW(deck);
+      const gap = fitGapFor(cardW);
+      const columns = Math.max(1, Math.floor((deck.width + gap) / (cardW + gap)));
+      const rows = Math.max(1, Math.ceil(deck.count / columns));
+      return deck.overhead + rows * Math.ceil(cardW * FIT_CARD_ASPECT) + (rows - 1) * gap;
+    };
+    let mainW = best;
+    if (mainDeck) {
+      const mainBudget = budget - sideExtra.reduce((total, deck) => total + flowHeight(deck), 0);
+      const rows = Math.max(1, Math.ceil(mainDeck.count / FIT_MAIN_COLUMNS));
+      const mainNeeded = (w) => mainDeck.overhead + rows * Math.ceil(w * FIT_CARD_ASPECT) + (rows - 1) * fitGapFor(w);
+      const widthLimit = (w) => (mainDeck.width - fitGapFor(w) * (FIT_MAIN_COLUMNS - 1)) / FIT_MAIN_COLUMNS;
+      let lo = best, hi = FIT_MAIN_MAX_CARD_W;
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (mainNeeded(mid) <= mainBudget && mid <= widthLimit(mid)) { mainW = mid; lo = mid + 1; } else { hi = mid - 1; }
+      }
+    }
+
     decks.forEach(deck => {
-      const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(best * deck.scale));
+      const fittedWidth = deck.grid.id === 'deck-grid' ? mainW : fixedCardW(deck);
+      const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, fittedWidth);
       deck.grid.style.setProperty('--fit-card-w', cardW + 'px');
       deck.grid.style.setProperty('--fit-card-h', Math.ceil(cardW * FIT_CARD_ASPECT) + 'px');
       deck.grid.style.setProperty('--fit-gap', fitGapFor(cardW) + 'px');
@@ -2206,6 +2176,14 @@ function initCardInspector() {
       });
     });
 
+    const setSelect = document.getElementById('set-filter');
+    if (setSelect) {
+      setSelect.addEventListener('change', (e) => {
+        playClick();
+        setFilter('set', e.target.value);
+      });
+    }
+
     const raritySelect = document.getElementById('rarity-filter');
     if (raritySelect) {
       raritySelect.addEventListener('change', (e) => {
@@ -2243,6 +2221,7 @@ function initCardInspector() {
       if (searchInput) searchInput.value = '';
       if (clearSearchBtn) clearSearchBtn.style.display = 'none';
       if (raritySelect) raritySelect.value = 'all';
+      if (setSelect) setSelect.value = 'all';
       if (manaSlider) {
         manaSlider.value = 10;
         if (manaSliderVal) manaSliderVal.textContent = 'Todos (10+)';
@@ -2275,8 +2254,8 @@ function initCardInspector() {
         const cardId = cardWrapper.dataset.cardId;
         if (!cardId) return;
 
-        // If the Main Deck is already full, a right-click adds the card to the Side Deck instead
-        const target = getDeckTotalCount('main') >= state.maxDeckSize ? 'side' : 'main';
+        // Right-click on the collection adds to Main, even when it is over 40 cards.
+        const target = 'main';
 
         const check = canAddCardToDeck(cardId, target);
         if (check.allowed) {
@@ -2308,7 +2287,7 @@ function initCardInspector() {
   };
 
   function getFilteredSortedCards() {
-    const { search, element, type, rarity, maxMana, sort } = state.filters;
+    const { search, element, type, rarity, set, maxMana, sort } = state.filters;
 
     let filtered = CARDS_DATA.filter(card => {
       if ((card.type === 'Token' || card.isToken) && type !== 'Token') {
@@ -2322,6 +2301,9 @@ function initCardInspector() {
         const matchFlavor = card.flavor && card.flavor.toLowerCase().includes(query);
         if (!matchName && !matchDesc && !matchFlavor) return false;
       }
+
+      const cardSet = card.source ? card.source.split('/')[0] : 'Personalizadas';
+      if (set && set !== 'all' && cardSet !== set) return false;
 
       if (element !== 'all' && card.element !== element) return false;
       if (type !== 'all' && card.type !== type) return false;
@@ -2367,6 +2349,15 @@ function initCardInspector() {
     const totalCountElem = document.getElementById('total-card-count');
 
     if (!libraryGrid) return;
+
+    const setSelect = document.getElementById('set-filter');
+    if (setSelect) {
+      const selectedSet = state.filters.set || 'all';
+      const sets = [...new Set(CARDS_DATA.map(card => card.source ? card.source.split('/')[0] : 'Personalizadas'))]
+        .filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+      setSelect.innerHTML = ['<option value="all">Todos los SET</option>', ...sets.map(setName => `<option value="${setName}">${setName}</option>`)].join('');
+      setSelect.value = sets.includes(selectedSet) ? selectedSet : 'all';
+    }
 
     const filtered = getFilteredSortedCards();
 
@@ -2599,10 +2590,10 @@ function initCardInspector() {
 
         if (payload && (payload.source === 'main' || payload.source === 'side') && payload.cardId) {
           e.preventDefault();
-          removeCardFromDeck(payload.cardId, true, payload.source);
+          removeCardFromDeck(payload.cardId, false, payload.source);
           playCardRemove();
           const card = getCardById(payload.cardId);
-          showToast(`Removido: ${card ? card.name : 'Carta'} del ${payload.source === 'side' ? 'Side Deck' : 'mazo'}`, 'info');
+          showToast(`Removida 1 copia de ${card ? card.name : 'la carta'} del ${payload.source === 'side' ? 'Side Deck' : 'mazo'}`, 'info');
         }
       });
     }
@@ -2842,51 +2833,6 @@ function initCardInspector() {
       if (e.key === 'Escape' && !panel.hidden) {
         setOpen(false);
         btn.focus();
-      }
-    });
-  }
-
-  function initPoolUpdatesButton() {
-    const btn = document.getElementById('btn-check-pool-updates');
-    if (!btn) return;
-
-    const defaultLabel = btn.querySelector('.btn-label')?.textContent || 'Buscar Actualizaciones';
-
-    btn.addEventListener('click', async () => {
-      if (btn.disabled) return;
-      btn.disabled = true;
-      const label = btn.querySelector('.btn-label');
-      if (label) label.textContent = 'Buscando...';
-
-      try {
-        const result = await checkForPoolUpdates((current, total) => {
-          if (label) label.textContent = `Cargando ${current}/${total}...`;
-        });
-
-        if (!result.success) {
-          if (result.cancelled) {
-            // closed the picker: not an error
-          } else if (result.unsupported) {
-            showToast(result.reason, 'warning');
-          } else {
-            showToast(result.reason || 'No se pudo actualizar la pool base.', 'danger');
-          }
-          return;
-        }
-
-        if (result.added === 0) {
-          showToast('La pool base ya está actualizada: no se encontraron cartas nuevas.', 'info');
-        } else {
-          const setsText = result.sets.length ? ` (${result.sets.join(', ')})` : '';
-          showToast(`Se agregaron ${result.added} carta${result.added === 1 ? '' : 's'} nueva${result.added === 1 ? '' : 's'} de la pool base${setsText}.`, 'success');
-          renderLibrary();
-          renderDeck();
-        }
-      } catch (err) {
-        showToast('No se pudo actualizar la pool base: ' + (err && err.message ? err.message : err), 'danger');
-      } finally {
-        btn.disabled = false;
-        if (label) label.textContent = defaultLabel;
       }
     });
   }
@@ -3703,127 +3649,43 @@ function initCardInspector() {
     const openBtn = document.getElementById('btn-banlist');
     const closeBtn = document.getElementById('btn-close-banlist');
     const closeFooterBtn = document.getElementById('btn-close-banlist-footer');
-    const searchInput = document.getElementById('banlist-search');
-    const searchResults = document.getElementById('banlist-search-results');
-    const activeList = document.getElementById('banlist-active-list');
+    const gallery = document.getElementById('banlist-gallery');
     const emptyMsg = document.getElementById('banlist-empty-msg');
-
     const closeModal = () => modal?.classList.remove('is-open');
 
-    function renderSearchResults(query) {
-      if (!searchResults) return;
-      const q = query.trim().toLowerCase();
-      if (!q) { searchResults.innerHTML = ''; return; }
-
-      const matches = CARDS_DATA
-        .filter(c => c.type !== 'Token' && !c.isToken && c.name.toLowerCase().includes(q))
-        .slice(0, 15);
-
-      if (matches.length === 0) {
-        searchResults.innerHTML = `<div class="banlist-no-results">No se encontraron cartas.</div>`;
-        return;
-      }
-
-      searchResults.innerHTML = matches.map(card => {
-        const base = defaultLimitFor(card);
-        const current = getBanlistLimit(card.id);
-        return `
-          <div class="banlist-row" data-card-id="${escapeHtml(card.id)}">
-            <span class="banlist-row-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</span>
-            <span class="banlist-row-default">Límite base: ${base}</span>
-            <input type="number" min="0" max="${state.maxDeckSize}" step="1" class="banlist-limit-input" value="${current !== undefined ? current : base}">
-            <button class="btn btn-secondary btn-sm" data-action="apply">Aplicar</button>
-            ${current !== undefined ? `<button class="btn btn-danger btn-sm" data-action="clear">Quitar</button>` : ''}
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderActiveList() {
-      if (!activeList) return;
-      const entries = Object.entries(state.banlist);
-      if (entries.length === 0) {
-        activeList.innerHTML = '';
-        if (emptyMsg) emptyMsg.style.display = 'block';
-        return;
-      }
-      if (emptyMsg) emptyMsg.style.display = 'none';
-      activeList.innerHTML = entries.map(([cardId, limit]) => {
+    function renderBanlistGallery() {
+      if (!gallery) return;
+      const groups = new Map();
+      Object.entries(state.banlist).forEach(([cardId, limit]) => {
         const card = CARDS_DATA.find(c => c.id === cardId);
-        const name = card ? card.name : cardId;
-        return `
-          <div class="banlist-active-row" data-card-id="${escapeHtml(cardId)}">
-            <span class="banlist-row-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-            <span class="banlist-row-limit">🚫 Límite: ${limit}</span>
-            <button class="btn btn-danger btn-sm" data-action="clear">Quitar</button>
-          </div>
-        `;
+        if (!card || card.type === 'Token' || card.isToken) return;
+        const numericLimit = Number(limit);
+        if (!groups.has(numericLimit)) groups.set(numericLimit, []);
+        groups.get(numericLimit).push(card);
+      });
+      const limits = [...groups.keys()].sort((a, b) => a - b);
+      if (emptyMsg) emptyMsg.style.display = limits.length ? 'none' : 'block';
+      gallery.innerHTML = limits.map(limit => {
+        const cards = groups.get(limit).sort((a, b) => String(a.name).localeCompare(String(b.name), 'es', { sensitivity: 'base' }));
+        const label = limit === 0 ? 'Baneadas' : `Limitadas a ${limit}`;
+        return `<section class="banlist-gallery-group"><h3>${escapeHtml(label)}</h3><div class="banlist-gallery-cards">${cards.map(card => `
+          <div class="banlist-gallery-card" title="${escapeHtml(card.name)} — ${escapeHtml(label)}">
+            ${card.imageUrl ? `<img src="${escapeHtml(card.imageUrl)}" alt="${escapeHtml(card.name)}" loading="lazy">` : `<div class="banlist-gallery-no-image">${escapeHtml(card.name)}</div>`}
+            <span>${escapeHtml(card.name)}</span>
+          </div>`).join('')}</div></section>`;
       }).join('');
     }
 
-    if (openBtn) {
-      openBtn.addEventListener('click', () => {
-        playClick();
-        if (searchInput) searchInput.value = '';
-        renderSearchResults('');
-        renderActiveList();
-        modal?.classList.add('is-open');
-        searchInput?.focus();
-      });
-    }
-
+    if (openBtn) openBtn.addEventListener('click', () => {
+      playClick();
+      renderBanlistGallery();
+      modal?.classList.add('is-open');
+    });
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
     if (closeFooterBtn) closeFooterBtn.addEventListener('click', closeModal);
-    if (modal) {
-      modal.addEventListener('click', (e) => {
-        if (e.target === modal) closeModal();
-      });
-    }
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && modal?.classList.contains('is-open')) closeModal();
-    });
-
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => renderSearchResults(e.target.value));
-    }
-
-    function handleRowAction(container, rowSelector) {
-      container.addEventListener('click', (e) => {
-        const btn = e.target.closest('button');
-        if (!btn) return;
-        const row = e.target.closest(rowSelector);
-        if (!row) return;
-        const cardId = row.dataset.cardId;
-        const card = CARDS_DATA.find(c => c.id === cardId);
-        const cardName = card ? card.name : cardId;
-
-        if (btn.dataset.action === 'apply') {
-          const input = row.querySelector('.banlist-limit-input');
-          const res = setBanlistLimit(cardId, input ? input.value : NaN);
-          if (res.success) {
-            showToast(`Límite de banlist actualizado para ${cardName}`, 'success');
-          } else {
-            showToast(res.reason, 'warning');
-          }
-        } else if (btn.dataset.action === 'clear') {
-          clearBanlistLimit(cardId);
-          showToast(`Restricción eliminada para ${cardName}`, 'info');
-        }
-
-        renderSearchResults(searchInput ? searchInput.value : '');
-        renderActiveList();
-      });
-    }
-
-    if (searchResults) handleRowAction(searchResults, '.banlist-row');
-    if (activeList) handleRowAction(activeList, '.banlist-active-row');
-
-    subscribeToBanlist(() => {
-      if (modal?.classList.contains('is-open')) {
-        renderSearchResults(searchInput ? searchInput.value : '');
-        renderActiveList();
-      }
-    });
+    if (modal) modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal?.classList.contains('is-open')) closeModal(); });
+    subscribeToBanlist(() => { if (modal?.classList.contains('is-open')) renderBanlistGallery(); });
   }
 
   // ==========================================================================
@@ -3853,7 +3715,6 @@ function initCardInspector() {
     initCardImporterModal();
     initBanlistModal();
     initSavedDecksModal();
-    initPoolUpdatesButton();
 
     // 4. Bind Subscriptions
     subscribeToDeck(() => {

@@ -13,12 +13,12 @@ function checkState(source, label) {
   const api = 'globalThis.api = { CARDS_DATA, state, importDeckFromJSON, importDeckFromText, exportDeckToJSON, exportDeckToText, getDeckTotalCount };';
   vm.runInContext(source.includes('(function()') ? source.replace(/\}\)\(\);\s*$/, api+'})();') : source+'\n'+api, ctx);
   const a=ctx.api;
-  a.CARDS_DATA.push({id:'a',name:'Alpha',rarity:'Common',type:'Criatura',element:'marte'}, {id:'s',name:'Sello',rarity:null,type:'Sello',element:'marte'}, {id:'t',name:'Token',type:'Token',isToken:true,element:'marte'});
+  a.CARDS_DATA.push({id:'a',name:'Alpha',rarity:'Common',type:'Criatura',element:'marte'}, {id:'s',name:'Sello',rarity:null,type:'Sello',element:'marte'}, {id:'t',name:'Token',type:'Token',isToken:true,element:'marte'}, {id:'b',name:'Beta',rarity:'Common',type:'Criatura',element:'marte'}, {id:'c',name:'Gamma',rarity:'Common',type:'Criatura',element:'marte'});
   const load=deck=>a.importDeckFromJSON(JSON.stringify({deck}));
   assert(load([{cardId:'a',count:2},{cardId:'a',count:2}]).success);
   assert.equal(a.state.deck.length,1);
   assert.equal(a.getDeckTotalCount(),4);
-  for (const deck of [[{cardId:'a',count:3},{cardId:'a',count:2}], [{cardId:'s',count:40},{cardId:'a',count:1}], [{cardId:'a',count:0}], [{cardId:'a',count:1.5}], [{cardId:'missing',count:1}], [null], [{cardId:'t',count:1}]]) {
+  for (const deck of [[{cardId:'a',count:3},{cardId:'a',count:2}], [{cardId:'s',count:40},{cardId:'a',count:4},{cardId:'b',count:4},{cardId:'c',count:4}], [{cardId:'a',count:0}], [{cardId:'a',count:1.5}], [{cardId:'missing',count:1}], [null], [{cardId:'t',count:1}]]) {
     assert.equal(load(deck).success,false, JSON.stringify(deck));
     assert.equal(a.getDeckTotalCount(),4,'Invalid input changed the deck');
   }
@@ -50,6 +50,21 @@ function checkSideDeckAndBanlist(source, label) {
 
   // Side Deck has its own 15-card size ceiling, independent of the Main Deck's 40
   assert.equal(a.state.maxSideDeckSize, 15);
+  assert.equal(a.state.maxDeckOverflow, 11);
+  assert.equal(a.state.maxSideDeckOverflow, 3);
+
+  // Hard caps: Main 40+11, Side 15+3 (counts above the base size are 'Exceso' but still editable)
+  a.CARDS_DATA.push({id:'z',name:'Seal Z',rarity:null,type:'Sello',element:'marte'});
+  a.state.deck = []; a.state.sideDeck = [];
+  a.state.deck.push({cardId:'z',count:50}); a.state.sideDeck.push({cardId:'z',count:17});
+  assert(a.addCardToDeck('z','main').success === false || a.getDeckTotalCount('main') <= 51);
+  a.state.deck = [{cardId:'z',count:51}]; a.state.sideDeck = [{cardId:'z',count:18}];
+  assert.equal(a.canAddCardToDeck('a','main').allowed, false, 'Main hard cap 51');
+  assert.equal(a.canAddCardToDeck('a','side').allowed, false, 'Side hard cap 18');
+  a.state.deck = [{cardId:'z',count:50}]; a.state.sideDeck = [{cardId:'z',count:17}];
+  assert.equal(a.canAddCardToDeck('a','main').allowed, true);
+  assert.equal(a.canAddCardToDeck('a','side').allowed, true);
+  a.state.deck = []; a.state.sideDeck = [];
 
   // Banlist overrides the rarity-based limit and is shared between Main + Side Deck
   assert.equal(a.getMaxAllowedCopies('l'), 1); // Legendary default

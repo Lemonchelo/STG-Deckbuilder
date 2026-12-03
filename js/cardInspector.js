@@ -3,24 +3,11 @@
  */
 
 import { getCardById, ELEMENTS, escapeHtml, renderElementIcon } from './cardsData.js';
-import { state, addCardToDeck, removeCardFromDeck, canAddCardToDeck, getCardCountInDeck, getCombinedCardCount, getMaxAllowedCopies, getDeckTotalCount, getActiveExtraDeckTokens, getBanlistLimit, isCardBanlisted } from './state.js';
+import { addCardToDeck, removeCardFromDeck, canAddCardToDeck, getCardCountInDeck, getCombinedCardCount, getMaxAllowedCopies, getBanlistLimit, isCardBanlisted } from './state.js';
 import { playClick, playCardDrop, playCardRemove } from './sound.js';
 
-// Ids of the cards in whichever list (Mazo Principal / Side / Extra / Colección)
-// the inspector was opened from, in the same order they're shown there — used
-// so the nav arrows know what "previous"/"next" means. Main/Side/Extra are
-// recomputed live from state every render; Colección's filtered+sorted list is
-// supplied by the caller (filterManager.js) as `contextIds`, since it depends
-// on the active search/filter/sort — passed forward unchanged across
-// toggle/add/remove/nav re-renders of the same inspector session.
-function getContextCardIds(context, providedIds) {
-  switch (context) {
-    case 'main': return state.deck.map(item => item.cardId);
-    case 'side': return state.sideDeck.map(item => item.cardId);
-    case 'extra': return getActiveExtraDeckTokens().map(token => token.id);
-    default: return Array.isArray(providedIds) ? providedIds : [];
-  }
-}
+let selectedInspectorCardId = null;
+let selectedInspectorTarget = 'main';
 
 /**
  * Generate standard HTML for a Full TCG Card
@@ -59,16 +46,7 @@ export function createCardElement(card, options = {}) {
   if (banlisted && !isHandItem) {
     banlistBadgeHtml = `<div class="card-banlist-badge" title="Restricción de Banlist: máximo ${maxCopies} copias entre Mazo Principal y Side Deck">🚫 ${maxCopies}</div>`;
   }
-
-  let deckQtyBadgeHtml = '';
-  if (isDeckItem) {
-    const atSharedMax = !isSello && combined >= maxCopies;
-    deckQtyBadgeHtml = `
-      <div class="deck-card-qty-badge ${atSharedMax ? 'is-max' : ''}">
-        x${deckCount}
-      </div>
-    `;
-  }
+  const deckQtyBadgeHtml = '';
 
   // Full-bleed Card Graphic (100% of card)
   const cardGraphic = card.imageUrl 
@@ -135,25 +113,16 @@ export function attach3DTiltEffect(wrapper) {
   wrapper.addEventListener('dragstart', reset);
 }
 
-/**
- * Open Card Inspector Modal (Full 3D HD View, enlarged)
- */
+/** Render the selected card in the persistent left-hand inspector panel. */
 export function openCardInspector(cardId, options = {}) {
-  const { target = 'main', context = 'library', contextIds: providedContextIds = null } = options;
+  const { target = 'main', silent = false } = options;
   const card = getCardById(cardId);
-  if (!card) return;
-
-  const modal = document.getElementById('modal-card-inspector');
   const content = document.getElementById('inspector-content');
-  if (!modal || !content) return;
+  if (!card || !content) return;
 
-  playClick();
-
-  const contextIds = getContextCardIds(context, providedContextIds);
-  const contextIndex = contextIds.indexOf(card.id);
-  const hasPrev = contextIndex > 0;
-  const hasNext = contextIndex !== -1 && contextIndex < contextIds.length - 1;
-
+  selectedInspectorCardId = card.id;
+  selectedInspectorTarget = target;
+  if (!silent) playClick();
   const elementInfo = ELEMENTS[card.element] || ELEMENTS.neutral;
   const currentInMain = getCardCountInDeck(card.id, 'main');
   const currentInSide = getCardCountInDeck(card.id, 'side');
@@ -163,157 +132,74 @@ export function openCardInspector(cardId, options = {}) {
   const isToken = card.type === 'Token' || card.isToken;
   const banlistLimit = getBanlistLimit(card.id);
   const banlisted = banlistLimit !== undefined;
-
   const rarityBadgeHtml = banlisted
-    ? `<span class="inspector-badge" style="background: rgba(248,113,113,0.15); color: #f87171; border: 1px solid #ef4444;">🚫 Banlist: máx. ${banlistLimit}</span>`
+    ? `<span class="inspector-badge" style="background:rgba(248,113,113,.15);color:#f87171;border:1px solid #ef4444;">🚫 Banlist: máx. ${banlistLimit}</span>`
     : (isSello
-      ? `<span class="inspector-badge" style="background: rgba(52,211,153,0.15); color: #34d399; border: 1px solid #10b981;">🏛️ Sello (Sin Límite)</span>`
-      : `<span class="inspector-badge" style="background: rgba(255,255,255,0.06); color: #fbbf24; border: 1px solid #fbbf24;">💎 ${escapeHtml(card.rarity)}</span>`);
-
-  // Which deck the Add/Remove buttons act on. Toggling to Side always targets
-  // Side directly; the default (Main) keeps the existing "Main full -> add to
-  // Side instead" fallback used elsewhere in the app.
-  const targetLabel = target === 'side' ? 'Side Deck' : 'Mazo Principal';
-  const targetCount = target === 'side' ? currentInSide : currentInMain;
-  const addResolvedTarget = target === 'side'
-    ? 'side'
-    : (getDeckTotalCount('main') >= state.maxDeckSize ? 'side' : 'main');
-
-  const addBtnText = isSello && !banlisted
-    ? `<span>+</span> Agregar a ${targetLabel} (x${targetCount})`
-    : `<span>+</span> Agregar a ${targetLabel} (${currentCombined}/${maxCopies})`;
-  const removeBtnText = `<span>−</span> Quitar de ${targetLabel} (x${targetCount})`;
-
-  const canAdd = !isToken && canAddCardToDeck(card.id, addResolvedTarget).allowed;
-  const canRemove = !isToken && targetCount > 0;
+      ? `<span class="inspector-badge" style="background:rgba(52,211,153,.15);color:#34d399;border:1px solid #10b981;">🏛️ Sello (Sin Límite)</span>`
+      : `<span class="inspector-badge" style="background:rgba(255,255,255,.06);color:#fbbf24;border:1px solid #fbbf24;">💎 ${escapeHtml(card.rarity)}</span>`);
+  const canAddMain = !isToken && canAddCardToDeck(card.id, 'main').allowed;
+  const canAddSide = !isToken && canAddCardToDeck(card.id, 'side').allowed;
+  const canRemoveMain = !isToken && currentInMain > 0;
+  const canRemoveSide = !isToken && currentInSide > 0;
+  const addLabel = isSello && !banlisted ? '' : ` · ${currentCombined}/${maxCopies}`;
 
   content.innerHTML = `
-    <div class="inspector-card-col" id="inspector-card-container">
-      <!-- Full Card injected below -->
-      <span class="inspector-zoom-hint">🔍 Clic en la carta para verla en pantalla completa</span>
-    </div>
+    <div class="inspector-card-col" id="inspector-card-container"></div>
     <div class="inspector-details-col">
       <div class="inspector-name">${escapeHtml(card.name)}</div>
       <div class="inspector-meta-row">
-        <span class="inspector-badge" style="background: ${elementInfo.glow}; color: #ffffff; border: 1px solid ${elementInfo.color};">
-          ${renderElementIcon(card.element)} ${elementInfo.name}
-        </span>
-        <span class="inspector-badge" style="background: rgba(255,255,255,0.06); color: var(--text-secondary); border: 1px solid var(--border-medium);">
-          ${escapeHtml(card.type)}
-        </span>
+        <span class="inspector-badge" style="background:${elementInfo.glow};color:#fff;border:1px solid ${elementInfo.color};">${renderElementIcon(card.element)} ${elementInfo.name}</span>
+        <span class="inspector-badge" style="background:rgba(255,255,255,.06);color:var(--text-secondary);border:1px solid var(--border-medium);">${escapeHtml(card.type)}</span>
         ${rarityBadgeHtml}
-        <span class="inspector-badge" style="background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid #38bdf8;">
-          💧 Coste: ${card.cost}
-        </span>
-        ${card.attack !== null ? `
-          <span class="inspector-badge" style="background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid #ef4444;">
-            ⚔️ ${card.attack}
-          </span>
-          <span class="inspector-badge" style="background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid #10b981;">
-            ❤️ ${card.health}
-          </span>
-        ` : ''}
+        <span class="inspector-badge" style="background:rgba(56,189,248,.15);color:#38bdf8;border:1px solid #38bdf8;">💧 Coste: ${card.cost}</span>
+        ${card.attack !== null ? `<span class="inspector-badge" style="background:rgba(239,68,68,.2);color:#f87171;border:1px solid #ef4444;">⚔️ ${card.attack}</span><span class="inspector-badge" style="background:rgba(16,185,129,.2);color:#34d399;border:1px solid #10b981;">❤️ ${card.health}</span>` : ''}
       </div>
-
-      <div class="inspector-desc-box">
-        <p>${escapeHtml(card.description)}</p>
-      </div>
-
-      <div class="inspector-flavor">
-        ${escapeHtml(card.flavor)}
-      </div>
-
+      <div class="inspector-desc-box"><p>${escapeHtml(card.description)}</p></div>
+      ${card.flavor ? `<div class="inspector-flavor">${escapeHtml(card.flavor)}</div>` : ''}
       ${!isToken ? `
-        <div class="inspector-target-toggle" role="group" aria-label="Elegir mazo destino">
-          <button type="button" class="target-toggle-btn ${target === 'main' ? 'active' : ''}" data-target="main">Mazo Principal</button>
-          <button type="button" class="target-toggle-btn ${target === 'side' ? 'active' : ''}" data-target="side">Side Deck</button>
-        </div>
         <div class="inspector-actions">
-          <button id="btn-inspector-remove" class="btn btn-secondary" ${!canRemove ? 'disabled' : ''}>
-            ${removeBtnText}
-          </button>
-          <button id="btn-inspector-add" class="btn btn-primary" ${!canAdd ? 'disabled' : ''}>
-            ${addBtnText}
-          </button>
-        </div>
-      ` : ''}
-    </div>
-  `;
+          <button id="btn-inspector-add-main" class="btn btn-primary" ${!canAddMain ? 'disabled' : ''}>＋ Mazo Principal (${currentInMain})${addLabel}</button>
+          <button id="btn-inspector-add-side" class="btn btn-primary" ${!canAddSide ? 'disabled' : ''}>＋ Side Deck (${currentInSide})${addLabel}</button>
+          <button id="btn-inspector-remove-main" class="btn btn-secondary" ${!canRemoveMain ? 'disabled' : ''}>− Quitar de Principal (${currentInMain})</button>
+          <button id="btn-inspector-remove-side" class="btn btn-secondary" ${!canRemoveSide ? 'disabled' : ''}>− Quitar de Side (${currentInSide})</button>
+        </div>` : ''}
+    </div>`;
 
-  // Inject Full 3D Card (enlarged)
   const cardElem = createCardElement(card, { draggable: false });
   const cardContainer = content.querySelector('#inspector-card-container');
-  cardContainer.insertBefore(cardElem, cardContainer.firstChild);
-
-  // Clicking the card opens an even bigger, fullscreen zoom view
-  const inspectFace = cardElem.querySelector('.tcg-card');
-  if (inspectFace) {
-    inspectFace.classList.add('is-zoomable');
-    inspectFace.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openCardFullscreen(card);
-    });
+  cardContainer.appendChild(cardElem);
+  const face = cardElem.querySelector('.tcg-card');
+  if (face) {
+    face.classList.add('is-zoomable');
+    face.addEventListener('click', event => { event.stopPropagation(); openCardFullscreen(card); });
   }
 
-  // Bind Main/Side Target Toggle
-  content.querySelectorAll('.target-toggle-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.target === target) return;
-      playClick();
-      openCardInspector(card.id, { target: btn.dataset.target, context, contextIds: providedContextIds });
-    });
+  content.querySelector('#btn-inspector-add-main')?.addEventListener('click', () => {
+    const result = addCardToDeck(card.id, 'main');
+    if (result.success) { playCardDrop(); openCardInspector(card.id, { target: 'main' }); }
   });
-
-  // Bind Add Button
-  const addBtn = content.querySelector('#btn-inspector-add');
-  if (addBtn) {
-    addBtn.addEventListener('click', () => {
-      const result = addCardToDeck(card.id, addResolvedTarget);
-      if (result.success) {
-        playCardDrop();
-        openCardInspector(card.id, { target, context, contextIds: providedContextIds });
-      }
-    });
-  }
-
-  // Bind Remove Button
-  const removeBtn = content.querySelector('#btn-inspector-remove');
-  if (removeBtn) {
-    removeBtn.addEventListener('click', () => {
-      removeCardFromDeck(card.id, false, target);
-      playCardRemove();
-      openCardInspector(card.id, { target, context, contextIds: providedContextIds });
-    });
-  }
-
-  // Bind Prev/Next Navigation (these buttons live outside #inspector-content,
-  // so they aren't recreated by the innerHTML above — rebind with .onclick,
-  // which replaces any previous handler instead of stacking a new one).
-  const prevBtn = document.getElementById('btn-inspector-prev');
-  const nextBtn = document.getElementById('btn-inspector-next');
-  if (prevBtn) {
-    prevBtn.disabled = !hasPrev;
-    prevBtn.onclick = () => {
-      if (!hasPrev) return;
-      openCardInspector(contextIds[contextIndex - 1], { target, context, contextIds: providedContextIds });
-    };
-  }
-  if (nextBtn) {
-    nextBtn.disabled = !hasNext;
-    nextBtn.onclick = () => {
-      if (!hasNext) return;
-      openCardInspector(contextIds[contextIndex + 1], { target, context, contextIds: providedContextIds });
-    };
-  }
-
-  if (!modal.classList.contains('is-open')) modal.returnFocus = document.activeElement;
-  modal.classList.add('is-open');
-  document.getElementById('btn-close-inspector')?.focus();
+  content.querySelector('#btn-inspector-add-side')?.addEventListener('click', () => {
+    const result = addCardToDeck(card.id, 'side');
+    if (result.success) { playCardDrop(); openCardInspector(card.id, { target: 'side' }); }
+  });
+  content.querySelector('#btn-inspector-remove-main')?.addEventListener('click', () => {
+    removeCardFromDeck(card.id, false, 'main');
+    playCardRemove();
+    openCardInspector(card.id, { target: 'main' });
+  });
+  content.querySelector('#btn-inspector-remove-side')?.addEventListener('click', () => {
+    removeCardFromDeck(card.id, false, 'side');
+    playCardRemove();
+    openCardInspector(card.id, { target: 'side' });
+  });
 }
 
 export function closeCardInspector() {
-  const modal = document.getElementById('modal-card-inspector');
-  if (modal) { modal.classList.remove('is-open'); modal.returnFocus?.focus(); }
+  // The inspector is persistent; clearing selection is intentionally not a modal action.
+}
+
+export function refreshCardInspector() {
+  if (selectedInspectorCardId) openCardInspector(selectedInspectorCardId, { target: selectedInspectorTarget, silent: true });
 }
 
 /**
@@ -345,30 +231,16 @@ export function closeCardFullscreen() {
 }
 
 export function initCardInspector() {
-  const modal = document.getElementById('modal-card-inspector');
-  const close = document.getElementById('btn-close-inspector');
-  close?.addEventListener('click', closeCardInspector);
-  modal?.addEventListener('click', event => {
-    if (event.target === modal) closeCardInspector();
-  });
-
   const fsModal = document.getElementById('modal-card-fullscreen');
   const fsClose = document.getElementById('btn-close-fullscreen-card');
   fsClose?.addEventListener('click', closeCardFullscreen);
   fsModal?.addEventListener('click', event => {
     if (event.target === fsModal) closeCardFullscreen();
   });
-
   document.addEventListener('keydown', event => {
-    if (event.key === 'Tab' && modal?.classList.contains('is-open')) {
-      const controls = [...modal.querySelectorAll('button:not(:disabled), [tabindex="0"]')];
-      const index = controls.indexOf(document.activeElement);
-      if (event.shiftKey && index <= 0) { event.preventDefault(); controls.at(-1)?.focus(); }
-      else if (!event.shiftKey && (index < 0 || index === controls.length-1)) { event.preventDefault(); controls[0]?.focus(); }
-    }
-    if (event.key === 'Escape') {
-      if (fsModal?.classList.contains('is-open')) { event.preventDefault(); closeCardFullscreen(); return; }
-      if (modal?.classList.contains('is-open')) { event.preventDefault(); closeCardInspector(); }
+    if (event.key === 'Escape' && fsModal?.classList.contains('is-open')) {
+      event.preventDefault();
+      closeCardFullscreen();
     }
   });
 }

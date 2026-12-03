@@ -956,3 +956,69 @@
   border: 1px solid rgba(239, 68, 68, 0.4);
   background: rgba(239, 68, 68, 0.08);
 }
+
+
+/* Persistent card inspector column */
+.card-inspector-panel {
+  min-width: 0; min-height: 0; height: 100%; overflow: hidden;
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 12px;
+  background: rgba(3, 7, 18, .96); border-right: 1px solid var(--border-soft);
+  box-shadow: 6px 0 24px rgba(0,0,0,.35);
+}
+.inspector-panel-heading { flex: 0 0 auto; color: var(--cyan); font: 700 12px var(--font-hud); text-transform: uppercase; letter-spacing: 2px; text-align: center; padding-bottom: 10px; border-bottom: 1px solid var(--border-dim); }
+.card-inspector-panel .inspector-content { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 2px 0 8px; }
+.card-inspector-panel .inspector-card-col { width: 100%; }
+.card-inspector-panel .inspector-card-col .tcg-card-wrapper { width: min(100%, 300px); }
+.card-inspector-panel .inspector-card-col .tcg-card { width: 100%; box-shadow: 0 0 24px var(--element-glow, var(--cyan-glow-sm)), 0 10px 26px rgba(0,0,0,.7); }
+.card-inspector-panel .inspector-details-col { width: 100%; gap: 9px; }
+.card-inspector-panel .inspector-name { font-size: 14px; line-height: 1.25; letter-spacing: 1px; text-align: center; overflow-wrap: anywhere; }
+.card-inspector-panel .inspector-meta-row { justify-content: center; gap: 5px; }
+.card-inspector-panel .inspector-badge { font-size: 8px; padding: 3px 6px; }
+.card-inspector-panel .inspector-desc-box { font-size: 12px; padding: 9px; max-height: 220px; overflow-y: auto; }
+.card-inspector-panel .inspector-flavor { font-size: 11px; }
+.card-inspector-panel .inspector-target-toggle, .card-inspector-panel .inspector-actions { display: flex; flex-direction: column; width: 100%; gap: 7px; }
+.card-inspector-panel .inspector-actions .btn { width: 100%; justify-content: center; }
+.inspector-placeholder { min-height: 250px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: var(--text-muted); padding: 16px; }
+.placeholder-card-icon { font-size: 52px; opacity: .45; filter: grayscale(1); }
+.inspector-placeholder strong { color: var(--text-secondary); font: 700 12px var(--font-hud); text-transform: uppercase; letter-spacing: 1px; }
+.inspector-placeholder span:last-child { font-size: 11px; line-height: 1.5; }
+
+/* Banlist: galería visual agrupada por límite */
+.modal-banlist { max-width: 920px; }
+.banlist-gallery { display: flex; flex-direction: column; gap: 22px; }
+.banlist-gallery-group h3 {
+  margin: 0 0 10px;
+  color: var(--cyan);
+  font: 800 12px var(--font-hud);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.banlist-gallery-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 12px;
+}
+.banlist-gallery-card { min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.banlist-gallery-card img {
+  display: block;
+  width: 100%;
+  max-width: 124px;
+  aspect-ratio: 5 / 7;
+  object-fit: contain;
+  border: 1px solid var(--border-medium);
+  border-radius: 5px;
+  background: rgba(0,0,0,.22);
+}
+.banlist-gallery-card span {
+  width: 100%;
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.banlist-gallery-no-image {
+  width: 100%; aspect-ratio: 5 / 7; display: grid; place-items: center;
+  padding: 8px; border: 1px solid var(--border-medium); color: var(--text-secondary);
+  font-size: 11px; text-align: center;
+}

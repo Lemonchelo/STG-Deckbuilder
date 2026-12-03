@@ -4,11 +4,11 @@
  * and Automated Extra Deck (Tokens).
  */
 
-import { state, removeCardFromDeck, getDeckTotalCount, setDeckName, getActiveExtraDeckTokens } from './state.js';
-import { getCardById, ELEMENTS, renderElementIcon } from './cardsData.js';
-import { createCardElement, openCardInspector } from './cardInspector.js';
+import { state, removeCardFromDeck, getDeckTotalCount, setDeckName, getActiveExtraDeckTokens, commitDeckOrder } from './state.js';
+import { CARDS_DATA, getCardById, ELEMENTS, renderElementIcon } from './cardsData.js';
+import { createCardElement, openCardInspector, refreshCardInspector } from './cardInspector.js';
 import { renderManaCurve } from './manaCurve.js';
-import { playCardRemove, playCardRemoveSfx } from './sound.js';
+import { playCardRemove, playCardRemoveSfx, playClick } from './sound.js';
 
 export function initDeckView() {
   const deckGrid = document.getElementById('deck-grid');
@@ -33,6 +33,7 @@ export function initDeckView() {
 
   setupDeckGridInteractions(deckGrid, 'main');
   setupDeckGridInteractions(sideDeckGrid, 'side');
+  document.getElementById('btn-sort-decks')?.addEventListener('click', () => { playClick(); sortDecks(); });
 
   // Event Delegation on Extra Deck (Tokens - View only, click opens inspector)
   if (extraDeckGrid) {
@@ -43,6 +44,37 @@ export function initDeckView() {
       }
     });
   }
+}
+
+function sortDecks() {
+  const rarityOrder = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
+  const isSello = (card) => card.type === 'Sello' || !!card.isSello;
+  const sortEntries = (entries) => entries.sort((a, b) => {
+    const cardA = getCardById(a.cardId);
+    const cardB = getCardById(b.cardId);
+    if (!cardA || !cardB) return cardA ? -1 : (cardB ? 1 : 0);
+    // Los Sellos ignoran la agrupación por facción de las demás cartas: van al final, agrupados entre sí
+    const selloA = isSello(cardA);
+    const selloB = isSello(cardB);
+    if (selloA !== selloB) return selloA ? 1 : -1;
+    if (selloA) {
+      const selloFaction = String(cardA.element || 'neutral').localeCompare(String(cardB.element || 'neutral'), 'es', { sensitivity: 'base' });
+      if (selloFaction !== 0) return selloFaction;
+      return String(cardA.name || '').localeCompare(String(cardB.name || ''), 'es', { sensitivity: 'base' });
+    }
+    const factionCompare = String(cardA.element || 'neutral').localeCompare(String(cardB.element || 'neutral'), 'es', { sensitivity: 'base' });
+    if (factionCompare !== 0) return factionCompare;
+    const rarityA = Object.prototype.hasOwnProperty.call(rarityOrder, cardA.rarity) ? rarityOrder[cardA.rarity] : 4;
+    const rarityB = Object.prototype.hasOwnProperty.call(rarityOrder, cardB.rarity) ? rarityOrder[cardB.rarity] : 4;
+    if (rarityA !== rarityB) return rarityA - rarityB;
+    const costA = Number(cardA.cost) || 0;
+    const costB = Number(cardB.cost) || 0;
+    if (costA !== costB) return costB - costA;
+    return String(cardA.name || '').localeCompare(String(cardB.name || ''), 'es', { sensitivity: 'base' });
+  });
+  sortEntries(state.deck);
+  sortEntries(state.sideDeck);
+  commitDeckOrder();
 }
 
 function setupDeckGridInteractions(gridEl, target) {
@@ -147,6 +179,9 @@ export function renderDeck() {
   // 6. Update Mana Curve Chart
   renderManaCurve();
 
+  // Keep the selected card's copy counters/actions synchronized with deck changes.
+  refreshCardInspector();
+
   // 7. Resize the cards so every deck stays visible without scrolling
   fitDeckLayout();
 }
@@ -164,13 +199,21 @@ function renderDeckGrid(gridEl, deckArr, emptyStateEl) {
       const card = getCardById(item.cardId);
       if (!card) return;
 
-      const cardElem = createCardElement(card, {
-        isDeckItem: true,
-        deckCount: item.count,
-        draggable: true
-      });
-      cardElem.dataset.deckIndex = index;
-      gridEl.appendChild(cardElem);
+      const isSello = card.type === 'Sello' || card.isSello || !card.rarity;
+      const copiesToRender = isSello ? 1 : item.count;
+      for (let copy = 0; copy < copiesToRender; copy++) {
+        const cardElem = createCardElement(card, { isDeckItem: true, draggable: true });
+        cardElem.dataset.deckIndex = index;
+        cardElem.dataset.copyIndex = copy;
+        if (isSello && item.count > 1) {
+          const badge = document.createElement('div');
+          badge.className = 'deck-seal-quantity-badge';
+          badge.textContent = `x${item.count}`;
+          badge.title = `${item.count} copias de este Sello`;
+          cardElem.querySelector('.tcg-card')?.appendChild(badge);
+        }
+        gridEl.appendChild(cardElem);
+      }
     });
   }
 }
@@ -197,6 +240,8 @@ function renderSideDeck() {
 // size is recomputed from the free space and the number of cards in each deck.
 const FIT_CARD_ASPECT = 1.4;   // card height / width (5:7 cards)
 const FIT_MAX_CARD_W = 150;
+const FIT_MAIN_COLUMNS = 11;     // cartas por fila del Mazo Principal
+const FIT_MAIN_MAX_CARD_W = 220; // tope del Mazo Principal (Side/Extra no lo usan)
 const FIT_MIN_CARD_W = 44;     // below this size the area scrolls as a last resort
 const FIT_EXTRA_SCALE = 0.75;  // tokens are automatic and shown smaller than Main/Side cards
 
@@ -223,7 +268,7 @@ function fitDeckLayout() {
     return {
       grid,
       scale: deck.scale,
-      count: grid.children.length,
+      count: deck.gridId === 'deck-grid' ? state.maxDeckSize : (deck.gridId === 'side-deck-grid' ? state.maxSideDeckSize : Math.max(1, CARDS_DATA.filter(card => card.type === 'Token' || card.isToken).length)),
       width: grid.clientWidth,
       // Everything in the section that is not the card grid (title, padding, borders)
       overhead: section.offsetHeight - grid.offsetHeight
@@ -238,7 +283,7 @@ function fitDeckLayout() {
   const neededHeight = (w) => decks.reduce((total, deck) => {
     const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(w * deck.scale));
     const gap = fitGapFor(cardW);
-    const columns = Math.max(1, Math.floor((deck.width + gap) / (cardW + gap)));
+    const columns = Math.min(10, Math.max(1, Math.floor((deck.width + gap) / (cardW + gap))));
     const rows = Math.max(1, Math.ceil(deck.count / columns)); // an empty deck keeps one row as drop target
     return total + deck.overhead + rows * Math.ceil(cardW * FIT_CARD_ASPECT) + (rows - 1) * gap;
   }, 0);
@@ -256,8 +301,34 @@ function fitDeckLayout() {
     }
   }
 
+  // Side y Extra conservan el tamaño calculado arriba (`best`) y fluyen en las columnas que quepan.
+  // El Mazo Principal (10 por fila) aprovecha todo el alto restante para crecer.
+  const sideExtra = decks.filter(deck => deck.grid.id !== 'deck-grid');
+  const mainDeck = decks.find(deck => deck.grid.id === 'deck-grid');
+  const fixedCardW = (deck) => Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(best * deck.scale));
+  const flowHeight = (deck) => {
+    const cardW = fixedCardW(deck);
+    const gap = fitGapFor(cardW);
+    const columns = Math.max(1, Math.floor((deck.width + gap) / (cardW + gap)));
+    const rows = Math.max(1, Math.ceil(deck.count / columns));
+    return deck.overhead + rows * Math.ceil(cardW * FIT_CARD_ASPECT) + (rows - 1) * gap;
+  };
+  let mainW = best;
+  if (mainDeck) {
+    const mainBudget = budget - sideExtra.reduce((total, deck) => total + flowHeight(deck), 0);
+    const rows = Math.max(1, Math.ceil(mainDeck.count / FIT_MAIN_COLUMNS));
+    const mainNeeded = (w) => mainDeck.overhead + rows * Math.ceil(w * FIT_CARD_ASPECT) + (rows - 1) * fitGapFor(w);
+    const widthLimit = (w) => (mainDeck.width - fitGapFor(w) * (FIT_MAIN_COLUMNS - 1)) / FIT_MAIN_COLUMNS;
+    let lo = best, hi = FIT_MAIN_MAX_CARD_W;
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (mainNeeded(mid) <= mainBudget && mid <= widthLimit(mid)) { mainW = mid; lo = mid + 1; } else { hi = mid - 1; }
+    }
+  }
+
   decks.forEach(deck => {
-    const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, Math.floor(best * deck.scale));
+    const fittedWidth = deck.grid.id === 'deck-grid' ? mainW : fixedCardW(deck);
+    const cardW = Math.max(FIT_MIN_CARD_W * deck.scale, fittedWidth);
     deck.grid.style.setProperty('--fit-card-w', cardW + 'px');
     deck.grid.style.setProperty('--fit-card-h', Math.ceil(cardW * FIT_CARD_ASPECT) + 'px');
     deck.grid.style.setProperty('--fit-gap', fitGapFor(cardW) + 'px');
