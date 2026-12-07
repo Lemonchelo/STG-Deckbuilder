@@ -283,6 +283,10 @@ export function renderLibrary() {
 
   if (!libraryGrid) return;
 
+  // Edge/Chrome (según versión) llevan el scroll al inicio si la grilla se vacía y se repuebla; se guarda y restaura.
+  const libraryScroller = document.getElementById('library-scroll-container');
+  const savedScrollTop = libraryScroller ? libraryScroller.scrollTop : 0;
+
   const setSelect = document.getElementById('set-filter');
   if (setSelect) {
     const selectedSet = state.filters.set || 'all';
@@ -331,7 +335,7 @@ export function renderLibrary() {
   } else {
     if (emptyState) emptyState.style.display = 'none';
     const previous = new Map([...libraryGrid.querySelectorAll('.tcg-card-wrapper')].map(node => [node.dataset.cardId, node]));
-    const fragment = document.createDocumentFragment();
+    const ordered = [];
 
     filtered.forEach(card => {
       const currentInDeck = getCombinedCardCount(card.id);
@@ -364,8 +368,14 @@ export function renderLibrary() {
         banBadge.title = `Restricción de Banlist: máximo ${maxAllowed} copias entre Mazo Principal y Side Deck`;
       } else if (banBadge) banBadge.remove();
 
-      fragment.appendChild(cardElem);
+      ordered.push(cardElem);
     });
-    libraryGrid.replaceChildren(fragment);
+
+    // Si el orden no cambió (p. ej. al agregar una carta al mazo) no se toca el DOM: solo se actualizaron badges.
+    const currentChildren = libraryGrid.children;
+    const sameOrder = currentChildren.length === ordered.length && ordered.every((node, index) => currentChildren[index] === node);
+    if (!sameOrder) libraryGrid.replaceChildren(...ordered);
+
+    if (libraryScroller && libraryScroller.scrollTop !== savedScrollTop) libraryScroller.scrollTop = savedScrollTop;
   }
 }

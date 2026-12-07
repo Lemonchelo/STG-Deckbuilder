@@ -1,12 +1,10 @@
-# Cartas de Rise of Gods
+# Cartas de Rise of God
 
-464 imágenes originales del catálogo público https://www.riseofgodstcg.store/cartas, organizadas por set y preparadas para el importador existente.
-
-En la aplicación, seleccioná **Importar Cartas → Seleccionar Carpeta** y elegí esta carpeta `cartas`. El importador recorre sus subcarpetas e ignora los archivos JSON y Markdown. Las cartas se guardan en el navegador después de importarlas. Una imagen ya importada con el mismo nombre, tipo y facción se omite; los duplicados históricos no se eliminan automáticamente.
+Imágenes originales del catálogo público https://www.riseofgodstcg.store/cartas, organizadas por set y preparadas para el importador existente.
 
 ## Pool base servida por HTTP (`pool-manifest.json`)
 
-`pool-manifest.json` es una lista plana de las rutas de imagen relativas a esta carpeta. `js/poolManager.js` la lee con `fetch()` al arrancar la app para armar la pool base sin pedirle a nadie que elija una carpeta — así funciona en GitHub Pages, Netlify, un servidor local o el navegador de un celular (donde `showDirectoryPicker` no existe). Si abrís `index.html` con `file://`, el `fetch()` falla silenciosamente y la pool queda vacía hasta usar "Buscar Actualizaciones" (requiere Chrome o Edge de escritorio).
+`pool-manifest.json` es una lista plana de las rutas de imagen relativas a esta carpeta. `js/poolManager.js` la lee con `fetch()` al arrancar la app para armar la pool base sin pedirle a nadie que elija una carpeta — así funciona en GitHub Pages, Netlify, un servidor local o el navegador de un celular (donde `showDirectoryPicker` no existe). 
 
 Después de agregar o sacar imágenes de `SET-N/`, corré `node tests/generate-pool-manifest.cjs` y commiteá el `pool-manifest.json` actualizado junto con las imágenes. Si te olvidás, la app servida por HTTP sigue mostrando la pool anterior — nada se rompe, pero las cartas nuevas no aparecen hasta regenerarlo.
 
@@ -33,13 +31,6 @@ con el resto de los cambios. `js/state.js` (`loadDefaultBanlist`) lo lee por
 `fetch()` al arrancar, igual que `pool-manifest.json`: si el archivo falta o
 `index.html` se abre con `file://`, la app sigue funcionando solo con la banlist
 propia de cada usuario.
-
-Un límite de acá **nunca pisa** lo que el usuario ya haya definido: si alguien fija
-su propio límite para una carta, o la quita explícitamente de su banlist activa,
-esa decisión queda guardada en su navegador y gana siempre, incluso si después se
-suma o se cambia esa misma carta en este archivo. Los nombres que no coinciden con
-ninguna carta del pool actual, o que ya tienen un valor propio, se ignoran en
-silencio.
 
 ## Formatos
 
